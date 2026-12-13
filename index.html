@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HTML 뷰어</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HTML 뷰어">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1b1f24">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#121417);--card:light-dark(#fff,#1d2126);--ink:light-dark(#14171a,#eef0f2);--sub:light-dark(#646c75,#9aa3ad);--line:light-dark(#e2e5e9,#2b3036);--acc:#ff5a1f;--top:#1b1f24}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px}
+header{background:var(--top);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 16px;position:sticky;top:0;z-index:2}
+header h1{margin:0;font-size:28px;line-height:1.1;font-weight:700}
+header p{margin:4px 0 0;color:#aab3bd;font-size:14px}
+.bar{display:flex;gap:8px;margin-top:14px}
+.bar button{flex:1;background:#2c323a;color:#fff}
+.bar .pri{background:var(--acc)}
+main{padding:16px 16px calc(env(safe-area-inset-bottom) + 24px);max-width:760px;margin:0 auto}
+#search{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:12px}
+.item{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 12px 14px;margin-bottom:10px}
+.item .t{flex:1;cursor:pointer}
+.item b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{color:var(--sub);font-size:13px}
+.item .more{background:transparent;color:var(--sub);font-size:22px;padding:0 10px}
+.empty{text-align:center;color:var(--sub);padding:48px 16px}
+.empty strong{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+#viewer{position:fixed;inset:0;background:#fff;display:none;flex-direction:column;z-index:10}
+#viewer.on{display:flex}
+#vbar{background:var(--top);color:#fff;display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 4px) 8px 6px}
+#vbar button{background:transparent;color:#fff;padding:0 10px}
+#vtitle{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+#frame{flex:1;border:0;width:100%;background:#fff}
+#viewer.full #vbar{display:none}
+#exitFull{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);background:rgba(0,0,0,.55);color:#fff;display:none;z-index:11}
+#viewer.full #exitFull{display:block}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.on{display:flex}
+.panel{background:var(--card);color:var(--ink);width:100%;max-width:760px;border-radius:18px 18px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px);max-height:90vh;display:flex;flex-direction:column;gap:10px}
+.panel h2{margin:0;font-size:20px}
+.panel input,.panel textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.panel textarea{min-height:40vh;font-family:ui-monospace,Menlo,monospace;font-size:14px;resize:vertical}
+.row{display:flex;gap:8px}
+.row button{flex:1;background:var(--line);color:var(--ink)}
+.row .pri{background:var(--acc);color:#fff}
+.row .del{background:#d92d20;color:#fff}
+.list button{width:100%;text-align:start;background:var(--bg);color:var(--ink);margin-bottom:6px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:#14171a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;z-index:30;pointer-events:none}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>HTML 뷰어</h1>
+  <p>Claude가 만든 HTML 파일을 열어 보고 저장해 두세요</p>
+  <div class="bar">
+    <button class="pri" id="btnFile">파일 열기</button>
+    <button id="btnPaste">코드 붙여넣기</button>
+  </div>
+  <input type="file" id="file" accept=".html,.htm,text/html" multiple hidden>
+</header>
+
+<main>
+  <input id="search" type="search" placeholder="저장한 파일 검색">
+  <div id="list"></div>
+</main>
+
+<div id="viewer">
+  <div id="vbar">
+    <button id="vBack">‹ 목록</button>
+    <div id="vtitle"></div>
+    <button id="vReload">↻</button>
+    <button id="vFull">⤢</button>
+  </div>
+  <iframe id="frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"></iframe>
+  <button id="exitFull">전체화면 끄기</button>
+</div>
+
+<div class="sheet" id="pasteSheet">
+  <div class="panel">
+    <h2 id="pasteHead">코드 붙여넣기</h2>
+    <input id="pName" placeholder="이름 (비워두면 자동)">
+    <textarea id="pCode" placeholder="<!DOCTYPE html> ... 여기에 HTML 코드를 붙여넣으세요" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+    <div class="row">
+      <button id="pCancel">취소</button>
+      <button id="pView">바로 보기</button>
+      <button class="pri" id="pSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="menuSheet">
+  <div class="panel">
+    <h2 id="mTitle"></h2>
+    <div class="list">
+      <button id="mOpen">열기</button>
+      <button id="mEdit">코드 보기 · 수정</button>
+      <button id="mCopy">코드 복사</button>
+      <button id="mShare">파일로 공유 · 저장</button>
+    </div>
+    <div class="row">
+      <button id="mClose">닫기</button>
+      <button class="del" id="mDel">삭제</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="confirmSheet">
+  <div class="panel">
+    <h2 id="cText"></h2>
+    <div class="row">
+      <button id="cNo">취소</button>
+      <button class="del" id="cYes">삭제</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---- IndexedDB 저장소 ----
+let dbp = null;
+function db(){
+  if(!dbp) dbp = new Promise((ok, no) => {
+    const r = indexedDB.open('html-viewer', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('docs', {keyPath:'id'});
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+  return dbp;
+}
+async function tx(mode, fn){
+  const d = await db();
+  return new Promise((ok, no) => {
+    const t = d.transaction('docs', mode), s = t.objectStore('docs');
+    const req = fn(s);
+    t.oncomplete = () => ok(req && req.result);
+    t.onerror = () => no(t.error);
+  });
+}
+const getAll = () => tx('readonly', s => s.getAll());
+const put = doc => tx('readwrite', s => s.put(doc));
+const del = id => tx('readwrite', s => s.delete(id));
+
+let docs = [], current = null, menuDoc = null, editing = null;
+
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800);
+}
+function fmt(ts){
+  const d = new Date(ts);
+  return `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function size(n){ return n < 1024 ? n + 'B' : n < 1048576 ? (n/1024).toFixed(1) + 'KB' : (n/1048576).toFixed(1) + 'MB'; }
+function titleOf(code){
+  const m = code.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  return m && m[1].trim() ? m[1].trim().slice(0, 60) : '';
+}
+
+async function refresh(){
+  try { docs = (await getAll()).sort((a,b) => b.updated - a.updated); }
+  catch(e){ docs = []; toast('저장소를 열 수 없어요'); }
+  render();
+}
+function render(){
+  const q = $('search').value.trim().toLowerCase();
+  const list = docs.filter(d => !q || d.name.toLowerCase().includes(q));
+  $('list').innerHTML = list.length ? list.map(d => `
+    <div class="item">
+      <div class="t" data-open="${esc(d.id)}">
+        <b>${esc(d.name)}</b>
+        <small>${fmt(d.updated)} · ${size(new Blob([d.code]).size)}</small>
+      </div>
+      <button class="more" data-menu="${esc(d.id)}" aria-label="메뉴">⋯</button>
+    </div>`).join('')
+  : `<div class="empty"><strong>${q ? '검색 결과가 없어요' : '아직 저장한 파일이 없어요'}</strong>${q ? '' : '위의 "파일 열기"로 .html 파일을 고르거나<br>"코드 붙여넣기"로 HTML 코드를 넣어 보세요.'}</div>`;
+}
+
+function open(doc){
+  current = doc;
+  $('vtitle').textContent = doc.name;
+  $('frame').srcdoc = doc.code;
+  $('viewer').classList.add('on');
+}
+function closeViewer(){
+  $('viewer').classList.remove('on','full');
+  $('frame').srcdoc = '';
+  current = null;
+}
+
+async function save(name, code, id){
+  const now = Date.now();
+  const old = id && docs.find(d => d.id === id);
+  const doc = { id: id || (now.toString(36) + Math.random().toString(36).slice(2,7)), name: name || titleOf(code) || '이름 없는 페이지', code, created: old ? old.created : now, updated: now };
+  try { await put(doc); } catch(e){ toast('저장하지 못했어요'); return null; }
+  await refresh();
+  return doc;
+}
+
+// ---- 파일 열기 ----
+$('btnFile').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const files = [...e.target.files];
+  let last = null;
+  for(const f of files){
+    const code = await f.text();
+    last = await save(titleOf(code) || f.name.replace(/\.html?$/i,''), code);
+  }
+  e.target.value = '';
+  if(files.length === 1 && last) open(last);
+  else if(files.length) toast(`${files.length}개 파일을 저장했어요`);
+};
+
+// ---- 붙여넣기 ----
+function showPaste(doc){
+  editing = doc || null;
+  $('pasteHead').textContent = doc ? '코드 보기 · 수정' : '코드 붙여넣기';
+  $('pName').value = doc ? doc.name : '';
+  $('pCode').value = doc ? doc.code : '';
+  $('pasteSheet').classList.add('on');
+  if(!doc) setTimeout(() => $('pCode').focus(), 50);
+}
+$('btnPaste').onclick = () => showPaste();
+$('pCancel').onclick = () => $('pasteSheet').classList.remove('on');
+$('pView').onclick = () => {
+  const code = $('pCode').value;
+  if(!code.trim()) return toast('코드를 넣어 주세요');
+  $('pasteSheet').classList.remove('on');
+  open({ name: $('pName').value || titleOf(code) || '미리보기', code });
+};
+$('pSave').onclick = async () => {
+  const code = $('pCode').value;
+  if(!code.trim()) return toast('코드를 넣어 주세요');
+  const doc = await save($('pName').value.trim(), code, editing && editing.id);
+  if(!doc) return;
+  $('pasteSheet').classList.remove('on');
+  toast('저장했어요');
+  open(doc);
+};
+
+// ---- 목록 ----
+$('search').oninput = render;
+$('list').onclick = e => {
+  const o = e.target.closest('[data-open]'), m = e.target.closest('[data-menu]');
+  if(o) open(docs.find(d => d.id === o.dataset.open));
+  if(m){
+    menuDoc = docs.find(d => d.id === m.dataset.menu);
+    $('mTitle').textContent = menuDoc.name;
+    $('menuSheet').classList.add('on');
+  }
+};
+const closeMenu = () => $('menuSheet').classList.remove('on');
+$('mClose').onclick = closeMenu;
+$('mOpen').onclick = () => { closeMenu(); open(menuDoc); };
+$('mEdit').onclick = () => { closeMenu(); showPaste(menuDoc); };
+$('mCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(menuDoc.code); toast('코드를 복사했어요'); }
+  catch(e){ toast('복사하지 못했어요'); }
+  closeMenu();
+};
+$('mShare').onclick = async () => {
+  const fname = menuDoc.name.replace(/[\\/:*?"<>|]/g,'_') + '.html';
+  const file = new File([menuDoc.code], fname, {type:'text/html'});
+  try {
+    if(navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file], title: menuDoc.name});
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = fname; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+  } catch(e){}
+  closeMenu();
+};
+$('mDel').onclick = () => {
+  closeMenu();
+  $('cText').textContent = `"${menuDoc.name}"을(를) 삭제할까요? 되돌릴 수 없어요.`;
+  $('confirmSheet').classList.add('on');
+};
+$('cNo').onclick = () => $('confirmSheet').classList.remove('on');
+$('cYes').onclick = async () => {
+  $('confirmSheet').classList.remove('on');
+  try { await del(menuDoc.id); toast('삭제했어요'); } catch(e){ toast('삭제하지 못했어요'); }
+  refresh();
+};
+for(const s of document.querySelectorAll('.sheet')) s.addEventListener('click', e => { if(e.target === s) s.classList.remove('on'); });
+
+// ---- 뷰어 ----
+$('vBack').onclick = closeViewer;
+$('vReload').onclick = () => { if(current){ $('frame').srcdoc = ''; setTimeout(() => $('frame').srcdoc = current.code, 30); } };
+$('vFull').onclick = () => $('viewer').classList.add('full');
+$('exitFull').onclick = () => $('viewer').classList.remove('full');
+
+refresh();
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
