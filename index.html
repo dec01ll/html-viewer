@@ -190,10 +190,19 @@ function render(){
   : `<div class="empty"><strong>${q ? '검색 결과가 없어요' : '아직 저장한 파일이 없어요'}</strong>${q ? '' : '위의 "파일 열기"로 .html 파일을 고르거나<br>"코드 붙여넣기"로 HTML 코드를 넣어 보세요.'}</div>`;
 }
 
+// 문서 안 링크 처리: #목차 링크는 그 위치로 스크롤, 외부 링크는 새 창
+const LINKFIX = `<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||e.defaultPrevented)return;var h=a.getAttribute('href');if(h.charAt(0)==='#'){e.preventDefault();var id=decodeURIComponent(h.slice(1));if(!id){scrollTo({top:0,behavior:'smooth'});return}var t=document.getElementById(id)||document.getElementsByName(id)[0];if(t)t.scrollIntoView({behavior:'smooth',block:'start'})}else if(/^(https?:|mailto:|tel:)/i.test(h)){e.preventDefault();window.open(a.href,'_blank')}else if(!/^javascript:/i.test(h)){e.preventDefault()}});<\/script>`;
+function prep(code){
+  if(/<head[^>]*>/i.test(code)) return code.replace(/<head[^>]*>/i, m => m + LINKFIX);
+  if(/<html[^>]*>/i.test(code)) return code.replace(/<html[^>]*>/i, m => m + LINKFIX);
+  if(/<!doctype[^>]*>/i.test(code)) return code.replace(/<!doctype[^>]*>/i, m => m + LINKFIX);
+  return LINKFIX + code;
+}
+
 function open(doc){
   current = doc;
   $('vtitle').textContent = doc.name;
-  $('frame').srcdoc = doc.code;
+  $('frame').srcdoc = prep(doc.code);
   $('viewer').classList.add('on');
 }
 function closeViewer(){
@@ -300,7 +309,7 @@ for(const s of document.querySelectorAll('.sheet')) s.addEventListener('click', 
 
 // ---- 뷰어 ----
 $('vBack').onclick = closeViewer;
-$('vReload').onclick = () => { if(current){ $('frame').srcdoc = ''; setTimeout(() => $('frame').srcdoc = current.code, 30); } };
+$('vReload').onclick = () => { if(current){ $('frame').srcdoc = ''; setTimeout(() => $('frame').srcdoc = prep(current.code), 30); } };
 $('vFull').onclick = () => $('viewer').classList.add('full');
 $('exitFull').onclick = () => $('viewer').classList.remove('full');
 
