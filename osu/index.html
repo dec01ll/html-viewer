@@ -550,6 +550,99 @@ const Rules = (() => {
 })();
 
 // ============================================================
+// 2-2. 공통: 어떤 누름이 어떤 노트를 노린 것인지 추정
+//    게임은 누름을 "아직 안 친 노트 중 가장 앞의 것"에 준다. 그래서 연타에서 한 번 놓치면
+//    뒤의 누름이 모두 한 칸 앞 노트에 쓰이고, 미스는 엉뚱한 곳에 남는다.
+//    미스 원인은 판정에 쓰인 짝이 아니라 원래 노린 짝으로 봐야 한다.
+//    순서를 지키며 1:1로 맞추되 시간 차이, 거리, 앞 노트와의 박자 흐름이 가장 자연스러운 조합을 고른다 (동적 계획법).
+// ============================================================
+const Intent = (() => {
+  const REACH = 250;  // 이보다 멀리 떨어진 누름은 후보로 보지 않음 (ms)
+  const SIGMA = 35;   // 흔한 타이밍 오차 (ms)
+  const JITTER = 15;  // 바로 앞 노트와 비교했을 때의 흔들림 (ms)
+  const TAU = 500;    // 박자가 밀린 상태가 이어지는 시간 (ms)
+  const SKIP = 10;    // 노트를 안 눌렀거나 헛누른 것으로 볼 때의 비용
+  const NEAR = 3;     // 흐름을 비교할 앞 노트·누름의 범위
+  const cost = v => { v = Math.abs(v); return v <= 2 ? v * v : 4 * v - 4; }; // 크게 튄 값은 덜 벌한다
+
+  // notes, presses: 시간순 배열. rate: 배속 (위의 ms 값은 실제 시간 기준). extra(노트, 누름): 거리 같은 추가 비용
+  function match(notes, presses, rate, extra = () => 0) {
+    const n = notes.length, m = presses.length, reach = REACH * rate;
+    // best[i][j]: 앞의 노트 i개와 누름 j개를 처리한 최소 비용. pair[i][j]: 그중 i번 노트와 j번 누름이 짝인 경우
+    const lo = [0], hi = [0], pair = [[]], wayBest = [null], wayPair = [null];
+    let up = [0];
+    for (let i = 1, a = 0, b = 0; i <= n; i++) {
+      const note = notes[i - 1], pl = lo[i - 1], ph = hi[i - 1];
+      while (a < m && presses[a].t < note.t - reach) a++;
+      while (b < m && presses[b].t <= note.t + reach) b++;
+      const above = j => j > ph ? up[ph - pl] + (j - ph) * SKIP : up[j - pl];
+      const flow = [];
+      for (let d = 1; d <= NEAR && d < i; d++) {
+        const keep = Math.exp((notes[i - 1 - d].t - note.t) / rate / TAU);
+        flow.push({ d, keep, sd: Math.hypot(SIGMA * Math.sqrt(1 - keep * keep), JITTER) });
+      }
+      const row = new Array(b - a + 1), pr = new Array(b - a + 1).fill(Infinity), wb = new Uint8Array(b - a + 1), wp = new Uint8Array(b - a + 1);
+      for (let j = a; j <= b; j++) {
+        let v = above(j) + SKIP, k = 0;                                    // 0: 노트를 안 누름
+        if (j > a) {
+          const p = presses[j - 1], off = (p.t - note.t) / rate;
+          let c = above(j - 1) + (off / SIGMA) ** 2, from = 0;              // 앞 노트와 상관없이 새로 시작
+          for (const { d, keep, sd } of flow) for (let e = 1; e <= NEAR; e++) {
+            const q = pair[i - d][j - e - lo[i - d]];                      // 앞 짝의 오차가 이어지는 경우
+            if (q === undefined || q === Infinity) continue;
+            const w = q + (d + e - 2) * SKIP + cost((off - keep * (presses[j - e - 1].t - notes[i - d - 1].t) / rate) / sd);
+            if (w < c) { c = w; from = d * 8 + e; }
+          }
+          c += extra(note, p);
+          pr[j - a] = c; wp[j - a] = from;
+          if (c < v) { v = c; k = 1; }                                     // 1: 짝지음
+          const s = row[j - 1 - a] + SKIP;
+          if (s < v) { v = s; k = 2; }                                     // 2: 헛누름
+        }
+        row[j - a] = v; wb[j - a] = k;
+      }
+      lo.push(a); hi.push(b); pair.push(pr); wayBest.push(wb); wayPair.push(wp); up = row;
+    }
+    const pressOf = new Map(), noteOf = new Map();
+    for (let i = n, j = m, inPair = false; i > 0;) {
+      if (j > hi[i]) j = hi[i];
+      const k = inPair ? 1 : wayBest[i][j - lo[i]];
+      if (k === 0) i--;
+      else if (k === 2) j--;
+      else {
+        pressOf.set(notes[i - 1], presses[j - 1]); noteOf.set(presses[j - 1], notes[i - 1]);
+        const from = wayPair[i][j - lo[i]];
+        inPair = from > 0;
+        if (inPair) { i -= from >> 3; j -= from & 7; } else { i--; j--; }
+      }
+    }
+    return { pressOf, noteOf };
+  }
+
+  // 노트 n을 노린 누름이 앞 노트에 쓰였다면, 처음 어긋난 노트까지 거슬러 올라간다.
+  // fits(누름, 노트)가 거짓이면 그 누름은 밀리지 않았어도 빗나갔을 것이므로 거기서 멈춘다.
+  function trace(n, pressOf, fits = () => true) {
+    let first = n, p;
+    while ((p = pressOf.get(first)) && p.note && p.note.i < first.i && fits(p, first)) first = p.note;
+    const back = n.i - first.i;
+    return { first, press: p || null, back, where: back === 1 ? '바로 앞 노트를' : `${back}노트 앞을` };
+  }
+
+  // 뒤 노트를 노린 누름으로 맞은(밀린) 노트에 표시하고, 밀림이 몇 번 있었는지 센다
+  function markSlips(notes, noteOf) {
+    let runs = 0, prev = false;
+    for (const n of notes) {
+      const want = n.press && n.res !== 'miss' && noteOf.get(n.press);
+      n.slip = !!want && want.i > n.i;
+      if (n.slip && !prev) runs++;
+      prev = n.slip;
+    }
+    return runs;
+  }
+  return { match, trace, markSlips };
+})();
+
+// ============================================================
 // 3-1. 스탠다드 분석
 // ============================================================
 const Std = (() => {
@@ -790,22 +883,46 @@ const Std = (() => {
   }
 
   // ---- 미스 원인 추정 ----
-  function explain(miss, presses, frames, win) {
-    if (miss.why === 'press') return { cause: '타이밍', detail: miss.off < 0 ? `${Math.round(-miss.off)}ms 너무 빨리 누름` : `${Math.round(miss.off)}ms 너무 늦게 누름` };
-    const around = presses.filter(p => !p.note && p.t >= miss.t - win[50] && p.t <= miss.t + win[50]);
-    const outside = around.filter(p => dist(p.x, p.y, miss.x, miss.y) > miss.r).sort((a, b) => dist(a.x, a.y, miss.x, miss.y) - dist(b.x, b.y, miss.x, miss.y))[0];
-    const locked = around.find(p => dist(p.x, p.y, miss.x, miss.y) <= miss.r);
-    if (locked) return { cause: '타이밍', detail: locked.block === 'slider' ? '앞 슬라이더가 끝나기 전에 누름' : '앞 노트가 끝나기 전에 눌러서 무시됨(노트락)', press: locked };
-    if (outside) {
-      const gap = dist(outside.x, outside.y, miss.x, miss.y) - miss.r;
-      return { cause: '에임', detail: `원 밖 ${gap < 1 ? '1px 미만' : Math.round(gap) + 'px'}에서 누름`, press: outside };
+  // 노트마다 그 노트를 노린 누름을 찾는다. 판정에 쓰인 누름과 다를 수 있다 (2-2 참고)
+  const aimAt = (all, presses, rate) => Intent.match(all, presses, rate, (n, p) => Math.min(4, (dist(p.x, p.y, n.x, n.y) / n.r) ** 2));
+
+  // 에임: 커서가 원을 벗어남 / 타이밍: 제시간에는 커서가 원 안에 있었지만 빨리·늦게 누름 / 안 누름: 노린 누름이 없음
+  function causes(all, frames, win, rate, pressOf) {
+    const out = (p, n) => dist(p.x, p.y, n.x, n.y) - n.r; // 원 밖으로 나간 거리 (안이면 음수)
+    const ms = off => `${Math.round(Math.abs(off) / rate)}ms`, px = v => v < 1 ? '1px 미만' : `${Math.round(v)}px`;
+    // 그 시각에 커서가 원 안에 있었는지 (프레임 사이는 게임처럼 이어서 계산)
+    function covered(n) {
+      let lo = 0, hi = frames.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (frames[m].t <= n.t) lo = m + 1; else hi = m; }
+      const a = frames[lo - 1], b = frames[lo] || a;
+      if (!a) return false;
+      const k = b.t > a.t ? (n.t - a.t) / (b.t - a.t) : 0;
+      return out({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, n) <= 0;
     }
-    const late = presses.find(p => !p.note && p.t > miss.t + win[50] && p.t <= miss.t + win[50] + 100 && dist(p.x, p.y, miss.x, miss.y) <= miss.r);
-    if (late) return { cause: '타이밍', detail: `${Math.round(late.t - miss.t)}ms 너무 늦게 누름`, press: late };
-    let near = null;
-    for (const f of frames) { if (f.t > miss.t) break; near = f; }
-    const over = near && dist(near.x, near.y, miss.x, miss.y) <= miss.r;
-    return { cause: '안 누름', detail: over ? '커서는 원 안에 있었음' : '커서도 원 밖에 있었음' };
+    // 노트 n을 노린 누름 p가 빗나간 이유
+    function failed(n, p) {
+      const off = p.t - n.t, far = out(p, n), late = off > 0;
+      if (far > 0) {
+        const at = { press: p, at: n };
+        if (Math.abs(off) > win[300] && covered(n)) return { ...at, cause: '타이밍', late, detail: `${ms(off)} ${late ? '늦게 눌러서 커서가 이미 원을 지나감' : '빨리 눌러서 커서가 아직 원에 닿지 않음'}` };
+        return { ...at, cause: '에임', detail: `원 밖 ${px(far)}에서 누름${Math.abs(off) >= rate ? ` (${ms(off)} ${late ? '늦음' : '빠름'})` : ''}` };
+      }
+      if (Math.abs(off) > win[50]) return { cause: '타이밍', late, detail: `${ms(off)} 너무 ${late ? '늦게' : '빨리'} 누름` };
+      if (p.block === 'slider') return { cause: '타이밍', detail: '앞 슬라이더가 끝나기 전에 누름' };
+      if (p.block) return { cause: '타이밍', detail: '앞 노트가 끝나기 전에 눌러서 무시됨(노트락)' };
+      return { cause: '타이밍', detail: '다음 노트를 먼저 쳐서 놓침' };
+    }
+    function explain(n) {
+      if (n.why === 'press') return { cause: '타이밍', late: n.off > 0, detail: `${ms(n.off)} 너무 ${n.off > 0 ? '늦게' : '빨리'} 누름` };
+      const { first, press, back, where } = Intent.trace(n, pressOf, (p, note) => out(p, note) <= 0);
+      if (!press) return { cause: '안 누름', detail: back ? `${where} 안 눌러서 한 칸씩 밀림` : covered(n) ? '커서는 원 안에 있었음' : '커서도 원 밖에 있었음' };
+      const e = failed(first, press);
+      return back ? { ...e, detail: `${where} 놓친 뒤 한 칸씩 밀림: ${e.detail}` } : e;
+    }
+    return all.filter(n => n.res === 'miss').map(n => {
+      const { press, at, ...e } = explain(n);
+      return { t: n.t, kind: n.kind, ...e, click: press ? { t: at.t, dx: press.x - at.x, dy: press.y - at.y } : null };
+    });
   }
 
   function analyze(o, map, mods, version, frameLag = false) {
@@ -813,10 +930,10 @@ const Std = (() => {
     const notes = buildNotes(map, mods, diff), presses = findPresses(o.frames, o.detected === 'stable');
     const lastTime = o.frames[o.frames.length - 1].t;
     const all = judge(notes, presses, win, rule, lastTime, frameLag);
-    const played = all.filter(n => n.res), hits = played.filter(n => n.res !== 'miss'), misses = played.filter(n => n.res === 'miss');
+    const played = all.filter(n => n.res), hits = played.filter(n => n.res !== 'miss');
+    const intent = aimAt(all, presses, diff.rate), slipRuns = Intent.markSlips(all, intent.noteOf);
     // 예전 방식 슬라이더 시작은 성공/실패만 있으므로 성공을 300과 같은 급으로 본다
-    const events = hits.map(n => ({ t: n.t, off: n.off, res: rule.sliderHead && n.kind === 'slider' ? '300' : n.res, key: n.press.side, dx: n.press.x - n.x, dy: n.press.y - n.y, kind: n.kind }));
-    const missList = misses.map(n => { const e = explain(n, presses, o.frames, win); return { t: n.t, kind: n.kind, dx: e.press ? e.press.x - n.x : null, dy: e.press ? e.press.y - n.y : null, ...e }; });
+    const events = hits.map(n => ({ t: n.t, off: n.off, res: rule.sliderHead && n.kind === 'slider' ? '300' : n.res, key: n.press.side, dx: n.press.x - n.x, dy: n.press.y - n.y, kind: n.kind, slip: n.slip }));
     const name = side => {
       const label = side === 'L' ? '왼쪽 키' : '오른쪽 키';
       if (o.detected !== 'stable') return label;
@@ -824,14 +941,14 @@ const Std = (() => {
       return dev.size === 1 ? `${label} (${[...dev][0]}${n})` : label;
     };
     return {
-      mode: 0, diff, win, rate: diff.rate, rule, radius: notes[0].r, events, misses: missList,
+      mode: 0, diff, win, rate: diff.rate, rule, radius: notes[0].r, events, misses: causes(all, o.frames, win, diff.rate, intent.pressOf), slipRuns,
       lanes: ['L', 'R'].map(id => ({ id, name: name(id) })), hasMissKey: false,
       noteCount: all.length, playedCount: played.length, spinners: notes.filter(n => n.kind === 'spinner').length, sliders: notes.filter(n => n.kind === 'slider').length,
-      start: notes[0].t, end: Math.min(lastTime, notes[notes.length - 1].t), _targets: all, _presses: presses,
+      start: notes[0].t, end: Math.min(lastTime, notes[notes.length - 1].t), _targets: all, _presses: presses, _intent: intent,
     };
   }
 
-  return { analyze, buildNotes, sliderEnd };
+  return { analyze, buildNotes, sliderEnd, causes };
 })();
 
 // ============================================================
@@ -851,14 +968,26 @@ const Mania = (() => {
     let prev = 0, before = -Infinity;
     for (const f of o.frames) {
       const k = Math.trunc(f.x);
-      for (let c = 0; c < keys; c++) if ((k >> c) & 1 && !((prev >> c) & 1)) presses[c].push({ t: f.t, before, used: false });
+      for (let c = 0; c < keys; c++) if ((k >> c) & 1 && !((prev >> c) & 1)) presses[c].push({ t: f.t, before, note: null });
       prev = k; before = f.t;
     }
     const lastTime = o.frames[o.frames.length - 1].t;
     const gradeOf = off => { const a = Math.abs(off); return a <= win.max ? 'MAX' : a <= win[300] ? '300' : a <= win[200] ? '200' : a <= win[100] ? '100' : a <= win[50] ? '50' : a <= win.miss ? 'miss' : null; };
 
+    // 미스 원인: 커서가 없으니 타이밍과 안 누름만 있다
+    const ms = off => `${Math.round(Math.abs(off) / diff.rate)}ms`;
+    function explain(n, pressOf) {
+      if (n.press) return { cause: '타이밍', late: n.off > 0, detail: `${ms(n.off)} 너무 ${n.off > 0 ? '늦게' : '빨리'} 누름` };
+      const { first, press, back, where } = Intent.trace(n, pressOf);
+      if (!press) return { cause: '안 누름', detail: back ? `이 키에서 ${where} 안 눌러서 한 칸씩 밀림` : '이 노트를 노린 누름이 없음' };
+      const off = press.t - first.t, late = off > 0, detail = `${ms(off)} ${press.note ? '늦게 눌러서 다음 노트에 맞음' : `너무 ${late ? '늦게' : '빨리'} 누름`}`;
+      return { cause: '타이밍', late, detail: back ? `이 키에서 ${where} 놓친 뒤 한 칸씩 밀림: ${detail}` : detail };
+    }
+
+    let slipRuns = 0;
     for (let c = 0; c < keys; c++) {
       const notes = columns[c].sort((a, b) => a.t - b.t);
+      notes.forEach((n, k) => { n.i = k; });
       let i = 0;
       for (const p of presses[c]) {
         const now = frameLag ? p.before : p.t;
@@ -869,28 +998,25 @@ const Mania = (() => {
           if (next && p.t >= next.t) continue; // 다음 노트가 시작됐으면 앞 노트는 칠 수 없음
           const res = gradeOf(p.t - n.t);
           if (!res) break;
-          n.res = res; n.off = p.t - n.t; p.used = true; n.pressed = true;
+          n.res = res; n.off = p.t - n.t; n.press = p; p.note = n;
           for (let q = i; q < j; q++) if (!notes[q].res) notes[q].res = 'miss';
           break;
         }
       }
       for (const n of notes) if (!n.res && n.t + win.late <= lastTime) n.res = 'miss';
+      const { pressOf, noteOf } = Intent.match(notes, presses[c], diff.rate);
+      slipRuns += Intent.markSlips(notes, noteOf);
+      for (const n of notes) if (n.res === 'miss') n.cause = explain(n, pressOf);
     }
 
     const all = columns.flat().sort((a, b) => a.t - b.t || a.col - b.col), played = all.filter(n => n.res);
-    const events = played.filter(n => n.res !== 'miss').map(n => ({ t: n.t, off: n.off, res: n.res, key: n.col, kind: n.kind }));
-    const misses = played.filter(n => n.res === 'miss').map(n => {
-      const base = { t: n.t, kind: n.kind, key: n.col };
-      if (n.pressed) return { ...base, cause: '타이밍', detail: `${Math.round(-n.off)}ms 너무 빨리 누름` };
-      const late = presses[n.col].find(p => !p.used && p.t > n.t && p.t <= n.t + win.miss + 60);
-      if (late) return { ...base, cause: '타이밍', detail: `${Math.round(late.t - n.t)}ms 너무 늦게 누름` };
-      return { ...base, cause: '안 누름', detail: '근처에 누른 기록이 없음' };
-    });
+    const events = played.filter(n => n.res !== 'miss').map(n => ({ t: n.t, off: n.off, res: n.res, key: n.col, kind: n.kind, slip: n.slip }));
+    const misses = played.filter(n => n.res === 'miss').map(n => ({ t: n.t, kind: n.kind, key: n.col, ...n.cause }));
     return {
-      mode: 3, diff, win, rate: diff.rate, events, misses, keys,
+      mode: 3, diff, win, rate: diff.rate, events, misses, slipRuns, keys,
       lanes: columns.map((_, i) => ({ id: i, name: `${i + 1}번 키` })), hasMissKey: true,
       noteCount: all.length, playedCount: played.length, holds: all.filter(n => n.kind === 'hold').length,
-      start: all[0].t, end: Math.min(lastTime, all[all.length - 1].t), _targets: all,
+      start: all[0].t, end: Math.min(lastTime, all[all.length - 1].t), _targets: all, _presses: presses,
     };
   }
   return { analyze };
@@ -922,9 +1048,9 @@ const Report = (() => {
     const span = Math.max(1, d.end - d.start), zoneOf = t => Math.min(2, Math.max(0, Math.floor((t - d.start) / span * 3)));
     // 시간대: 실제 시간 약 10초 단위, 6~20칸
     const n = Math.max(6, Math.min(20, Math.round(span / rate / 10000)));
-    const buckets = Array.from({ length: n }, (_, i) => ({ from: d.start + span * i / n, to: d.start + span * (i + 1) / n, offs: [], misses: 0 }));
+    const buckets = Array.from({ length: n }, (_, i) => ({ from: d.start + span * i / n, to: d.start + span * (i + 1) / n, offs: [], misses: 0, slips: 0 }));
     const at = t => buckets[Math.min(n - 1, Math.max(0, Math.floor((t - d.start) / span * n)))];
-    for (const e of d.events) at(e.t).offs.push(e.off / rate);
+    for (const e of d.events) { const b = at(e.t); b.offs.push(e.off / rate); if (e.slip) b.slips++; }
     for (const m of d.misses) at(m.t).misses++;
     for (const b of buckets) Object.assign(b, spread(b.offs));
     const lanes = d.lanes.map(l => {
@@ -942,12 +1068,25 @@ const Report = (() => {
       low: d.events.filter(e => zoneOf(e.t) === z && (d.mode === 3 ? ['200', '100', '50'] : ['100', '50']).includes(e.res)).length,
       ...spread(d.events.filter(e => zoneOf(e.t) === z).map(e => e.off / rate)),
     }));
-    const causes = {};
-    for (const m of d.misses) causes[m.cause] = (causes[m.cause] || 0) + 1;
-    return { map, real, buckets, lanes, early, late, exact: offs.length - early - late, aim, zones, causes, total: d.events.length };
+    const slips = d.events.filter(e => e.slip);
+    const slip = { runs: d.slipRuns, notes: slips.length, low: slips.filter(e => e.res === '50').length, allLow: d.events.filter(e => e.res === '50').length, rest: spread(d.events.filter(e => !e.slip).map(e => e.off / rate)) };
+    return { map, real, buckets, lanes, early, late, exact: offs.length - early - late, aim, zones, slip, total: d.events.length };
   }
 
   const top = (zones, key) => zones.reduce((a, b) => b[key] > a[key] ? b : a);
+
+  // 미스가 어느 구간에 많은지. 우연히 치우친 정도(카이제곱 5% 기준)로는 "집중"이라고 하지 않는다
+  function missPart(n, zones) {
+    const [a, b, c] = zones.slice().sort((x, y) => y.misses - x.misses);
+    if (zones.reduce((s, z) => s + (z.misses - n / 3) ** 2, 0) / (n / 3) > 6) {
+      if (a.misses / n >= 0.5) return `${a.name}에 미스 집중`;
+      if (c.misses / n <= 0.2) return `${ZONES.filter(z => z !== c.name).map(z => z[0]).join('·')}반부에 미스 집중`; // 예: 중·후반부
+      return `${a.name}에 미스가 많음`;
+    }
+    if (a.misses === n) return `${a.name}에 미스 ${n}개`;
+    if (a.misses / n > 0.5) return `미스 ${n}개 중 ${a.misses}개가 ${a.name}`;
+    return n >= 6 ? `미스 ${n}개가 고르게 분포` : `미스 ${n}개`;
+  }
 
   // 결과 맨 위 한 줄
   function headline(d, r, recordedMiss) {
@@ -955,11 +1094,7 @@ const Report = (() => {
     if (r.real.n) parts.push(Math.abs(r.real.mean) < 1 ? '평균 타이밍 거의 정확' : `평균 ${errText(Math.sign(r.real.mean) * Math.round(Math.abs(r.real.mean)))}`);
     const misses = d.misses.length;
     if (misses || recordedMiss) {
-      if (!misses) parts.push(`미스 ${recordedMiss}개`);
-      else {
-        const z = top(r.zones, 'misses');
-        parts.push(misses === 1 ? `${z.name}에 미스 1개` : z.misses / misses >= 0.5 ? `${z.name}에 미스 집중` : `미스 ${misses}개가 고르게 분포`);
-      }
+      parts.push(misses ? missPart(misses, r.zones) : `미스 ${recordedMiss}개`);
     } else {
       const low = r.zones.reduce((a, z) => a + z.low, 0), z = top(r.zones, 'low'), word = d.mode === 3 ? '200 이하 판정' : '100 이하 판정';
       parts.push(low >= 3 && z.low / low >= 0.5 ? `미스 없음, ${word}은 ${z.name}에 집중` : '미스 없음');
@@ -977,16 +1112,21 @@ const Report = (() => {
       const share = Math.round((real.mean > 0 ? r.late : r.early) / r.total * 100);
       if (Math.abs(real.mean) >= 5) out.push(['타이밍 쏠림', `전체적으로 ${errText(real.mean)}. 노트의 ${share}%를 ${real.mean > 0 ? '늦게' : '일찍'} 쳤어요. 매번 비슷하게 쏠린다면 게임의 오디오 오프셋도 확인해 보세요.`]);
       const worst = r.buckets.filter(b => b.n >= 8).sort((a, b) => b.ur - a.ur)[0];
-      if (worst && worst.ur > real.ur * 1.2) out.push(['가장 흔들린 구간', `${time(worst.from)}~${time(worst.to)}: UR ${Math.round(worst.ur)} (전체 ${Math.round(real.ur)}), 평균 ${errText(worst.mean)}.`]);
+      if (worst && worst.ur > real.ur * 1.2) out.push(['가장 흔들린 구간', `${time(worst.from)}~${time(worst.to)}: UR ${Math.round(worst.ur)} (전체 ${Math.round(real.ur)}), 평균 ${errText(worst.mean)}.${worst.slips >= 3 ? ` 이 중 ${worst.slips}개는 한 칸씩 밀린 노트예요.` : ''}`]);
       const [a, , c] = r.zones;
       if (a.n >= 10 && c.n >= 10 && differ(a, c, 2.5)) out.push(['갈수록 변하는 타이밍', `초반부 ${errText(a.mean)} → 후반부 ${errText(c.mean)}.`]);
     }
     if (d.misses.length) {
-      const [cause, n] = Object.entries(r.causes).sort((x, y) => y[1] - x[1])[0];
-      out.push(['미스 원인', `${d.misses.length}개 중 ${n}개는 ${{ 에임: '커서가 원을 벗어난', 타이밍: '타이밍이 어긋난', '안 누름': '누르지 않은' }[cause]} 것으로 보여요.`]);
+      const of = c => d.misses.filter(m => m.cause === c), tap = of('타이밍'), n = d.misses.length;
+      const main = ['에임', '타이밍', '안 누름'].reduce((x, y) => of(y).length > of(x).length ? y : x);
+      const late = tap.filter(m => m.late).length, early = tap.filter(m => m.late === false).length;
+      const split = [['늦음', late], ['빠름', early], ['순서 어긋남', tap.length - late - early]].filter(x => x[1]).map(x => x.join(' ')).join(', ');
+      out.push(['미스 원인', `${n}개 중 ${of(main).length}개는 ${{ 에임: '커서가 원을 벗어난', 타이밍: '타이밍이 어긋난', '안 누름': '누르지 않은' }[main]} 것으로 보여요${main === '타이밍' ? ` (${split})` : ''}.${main !== '타이밍' && tap.length >= 3 ? ` 타이밍이 어긋난 것은 ${tap.length}개예요 (${split}).` : ''}`]);
       const hot = r.buckets.filter(b => b.misses >= 2).sort((x, y) => y.misses - x.misses)[0];
       if (hot && d.misses.length >= 3) out.push(['미스가 몰린 구간', `${time(hot.from)}~${time(hot.to)}에 ${hot.misses}개.`]);
     }
+    const s = r.slip;
+    if (s.notes >= 3) out.push(['한 칸씩 밀림', `노트를 놓친 뒤 누름이 한 칸씩 밀린 적이 ${s.runs}번(노트 ${s.notes}개) 있어요.${s.low >= 3 ? ` 50 판정 ${s.allLow}개 중 ${s.low}개가 이때 나왔어요.` : ''}${real.ur > s.rest.ur * 1.05 ? ` 이 노트들을 뺀 UR은 ${Math.round(s.rest.ur)} 정도예요 (전체 ${Math.round(real.ur)}).` : ''}`]);
     const used = r.lanes.filter(l => l.n >= 15);
     if (used.length >= 2) {
       const bad = used.reduce((x, y) => y.ur > x.ur ? y : x), good = used.reduce((x, y) => y.ur < x.ur ? y : x);
@@ -1280,7 +1420,7 @@ const Chart = (() => {
 
   const grades = mode => Object.keys(COLOR[mode]).filter(k => k !== '미스').sort((a, b) => (b === 'MAX' ? 1e9 : +b) - (a === 'MAX' ? 1e9 : +a));
   function legend(mode, d, miss) {
-    const used = grades(mode).filter(g => d.events.some(e => e.res === g)), hasMiss = miss === 'aim' ? d.misses.some(m => m.cause === '에임' && m.dx !== null) : miss && d.misses.length;
+    const used = grades(mode).filter(g => d.events.some(e => e.res === g)), hasMiss = miss === 'aim' ? d.misses.some(m => m.click) : miss && d.misses.length;
     return `<div class="legend">${used.map(g => `<span><i class="sw" style="background:${COLOR[mode][g]}"></i>${g}</span>`).join('')}${hasMiss ? `<span><span class="x">✕</span>${miss === 'aim' ? '원을 벗어난 클릭(미스)' : '미스'}</span>` : ''}</div>`;
   }
 
@@ -1357,7 +1497,7 @@ const Chart = (() => {
   }
 
   function aimChart(d, r) {
-    const out = d.misses.filter(m => m.cause === '에임' && m.dx !== null), rad = d.radius;
+    const out = d.misses.filter(m => m.click).map(m => ({ ...m.click, cause: m.cause })), rad = d.radius;
     C.mount($('#cAim'), '원 중심 기준 클릭 위치', w => {
       const h = w, c = w / 2, lim = rad * (out.length ? 1.6 : 1.08), k = (w / 2 - 6) / lim, clip = v => Math.max(-lim, Math.min(lim, v)) * k + c;
       let s = `<circle cx="${c}" cy="${c}" r="${C.f(rad * k)}" fill="#22242a" stroke="#8a8f9a" stroke-width="2"/><circle cx="${c}" cy="${c}" r="${C.f(rad * k / 2)}" fill="none" class="g" style="stroke:#3a3d46"/>` + C.line(c - rad * k, c, c + rad * k, c, 'g') + C.line(c, c - rad * k, c, c + rad * k, 'g');
@@ -1366,7 +1506,7 @@ const Chart = (() => {
       const ax = c + r.aim.dx * k, ay = c + r.aim.dy * k;
       s += `<path d="M${C.f(ax - 9)} ${C.f(ay)}h18M${C.f(ax)} ${C.f(ay - 9)}v18" stroke="#000" stroke-width="6" stroke-linecap="round"/><path d="M${C.f(ax - 9)} ${C.f(ay)}h18M${C.f(ax)} ${C.f(ay - 9)}v18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>`;
       const at = (m, head) => ({ x: clip(m.dx), y: clip(m.dy), html: `${head}<br>중심에서 ${Math.hypot(m.dx, m.dy).toFixed(1)}px · ${clockMs(m.t)}` });
-      return { h, svg: s, hits: [...d.events.map(e => at(e, `<b>${e.res}</b> · ${msText(e.off / d.rate)}`)), ...out.map(m => at(m, '<b>미스</b>'))] };
+      return { h, svg: s, hits: [...d.events.map(e => at(e, `<b>${e.res}</b> · ${msText(e.off / d.rate)}`)), ...out.map(m => at(m, `<b>미스</b> · ${m.cause}`))] };
     });
     $('#cAim').insertAdjacentHTML('afterend', `<p class="sub" style="text-align:center;margin-top:8px">흰 십자 = 평균 위치 · 원 반지름 ${rad.toFixed(1)}px · 중심까지 평균 ${r.aim.avg.toFixed(1)}px</p>`);
   }
@@ -1396,7 +1536,7 @@ const Chart = (() => {
 
   function missCard(d, st, checked) {
     const causes = ['에임', '타이밍', '안 누름'].map(c => [c, d.misses.filter(m => m.cause === c).length]).filter(c => c[1]);
-    return `<section class="card"><h2>미스 목록</h2><p class="sub">${esc(checked.text)}${causes.length ? ` 추정 원인: ${causes.map(c => `${c[0]} ${c[1]}개`).join(', ')}.` : ''}</p>${d.misses.length ? `<div id="missList"></div>` : ''}</section>`;
+    return `<section class="card"><h2>미스 목록</h2><p class="sub">${esc(checked.text)}${causes.length ? ` 추정 원인: ${causes.map(c => `${c[0]} ${c[1]}개`).join(', ')}.` : ''}</p>${d.misses.length && d.mode === 0 ? '<p class="sub">에임은 커서가 원을 벗어난 것, 타이밍은 제시간에 커서가 원 안에 있었는데 빨리·늦게 누른 것, 안 누름은 그 노트를 노린 누름이 없는 것이에요.</p>' : ''}${d.misses.length ? `<div id="missList"></div>` : ''}</section>`;
   }
   function missMore(d) {
     const el = $('#missList');
@@ -1404,7 +1544,7 @@ const Chart = (() => {
     let shown = 20;
     const paint = () => {
       const col = d.mode === 3;
-      el.innerHTML = `<div class="scroll" style="margin-top:8px"><table><thead><tr><th>곡 시간</th>${col ? '<th class="l">키</th>' : ''}<th class="l">원인 추정</th><th class="l">설명</th></tr></thead><tbody>${d.misses.slice(0, shown).map(m => `<tr><td>${clockMs(m.t)}</td>${col ? `<td class="l">${m.key + 1}번</td>` : ''}<td class="l" style="white-space:nowrap">${m.cause}</td><td class="l">${esc(m.detail)}${m.kind === 'slider' || m.kind === 'hold' ? ` <span class="sub">(${kindName[m.kind]})</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${d.misses.length > shown ? `<button class="more">나머지 ${d.misses.length - shown}개 더 보기</button>` : ''}`;
+      el.innerHTML = `<div class="scroll" style="margin-top:8px"><table><thead><tr><th>곡 시간</th>${col ? '<th class="l">키</th>' : ''}<th class="l">원인</th><th class="l">설명</th></tr></thead><tbody>${d.misses.slice(0, shown).map(m => `<tr><td>${clockMs(m.t)}</td>${col ? `<td class="l">${m.key + 1}번</td>` : ''}<td class="l" style="white-space:nowrap">${m.cause}</td><td class="l">${esc(m.detail)}${m.kind === 'slider' || m.kind === 'hold' ? ` <span class="sub">(${kindName[m.kind]})</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${d.misses.length > shown ? `<button class="more">나머지 ${d.misses.length - shown}개 더 보기</button>` : ''}`;
       const b = $('.more', el);
       if (b) b.onclick = () => { shown = Infinity; paint(); };
     };
