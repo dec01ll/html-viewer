@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>osu! 리플레이 분석기</title>
+<meta name="description" content="osu! 리플레이(.osr)로 타이밍, 에임, 미스 원인을 분석하는 비공식 도구">
+<meta name="theme-color" content="#111215">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23111215' stroke='%23ff7ab0' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#111215;--card:#1a1b1f;--card2:#23252b;--line:#33363e;--ink:#eef0f3;--sub:#a4a9b3;--acc:#ff7ab0;--accInk:#2a0a18;--warn:#f0c26a;
+--j300:#338ced;--j100:#00a888;--j50:#d28e05;--miss:#dc3c3d;--jmax:#e24d8b;--m200:#00a888;--m100:#d28e05;--m50:#9887ef}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+button,summary{font:inherit;color:inherit;cursor:pointer}
+button{border:0;border-radius:10px;min-height:44px;padding:0 16px;background:var(--card2)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 40px) max(16px,env(safe-area-inset-left))}
+h1{margin:0;font-size:24px;line-height:1.25}
+h2{margin:0 0 4px;font-size:18px}
+h3{margin:0;font-size:16px}
+p{margin:0}
+.sub{color:var(--sub);font-size:14px}
+.num{font-variant-numeric:tabular-nums}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{background:transparent;min-height:44px;padding:0 18px;color:var(--sub)}
+.seg button[aria-pressed=true],.seg button[aria-selected=true]{background:var(--acc);color:var(--accInk);font-weight:700}
+#detect{margin-top:10px;min-height:22px}
+#tabs{display:none;margin-top:14px}
+#tabs button{flex:1}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.pane.on{border-color:var(--acc)}
+.pane header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.drop{border:1.5px dashed #555a66;border-radius:12px;padding:18px 14px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.pane.over .drop{border-color:var(--acc);background:#ff7ab014}
+.pri{background:var(--acc);color:var(--accInk);font-weight:700}
+.files{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0}
+.files dt{color:var(--sub)}
+.files dd{margin:0}
+.msg{border-radius:10px;padding:10px 12px;font-size:14px;background:var(--card2);border-left:3px solid var(--sub)}
+.msg.warn{border-color:var(--warn)}
+.msg.err{border-color:var(--miss)}
+.msgs{display:grid;gap:8px}
+#out{margin-top:24px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.hero{padding:4px 2px}
+.hero .line{font-size:clamp(24px,5vw,34px);line-height:1.3;font-weight:800;letter-spacing:-.01em}
+.hero .song{margin-top:8px;font-weight:600}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tag{background:var(--card2);border-radius:8px;padding:2px 9px;font-size:14px}
+.tiles{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.tile{background:var(--card);padding:14px 16px;flex:1 1 calc(100%/var(--n) - 1px)}
+.tile b{display:block;font-size:24px;line-height:1.3;font-variant-numeric:tabular-nums}
+.tile small{color:var(--sub);font-size:13px;display:block}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.bar{display:flex;gap:2px;height:18px;margin:12px 0}
+.bar i{border-radius:3px;min-width:3px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{color:var(--sub);font-weight:500;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid #26282e}
+td.l{white-space:normal}
+tr:last-child td{border-bottom:0}
+th:first-child,td:first-child,.l{text-align:left!important}
+th:first-child,td:first-child{padding-left:0}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:0}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.weak{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.weak b{display:block}
+.weak li{border-top:1px solid var(--line);padding-top:10px}
+.weak li:first-child{border-top:0;padding-top:0}
+.weak span{color:#cdd1d8;font-size:15px}
+.plot{position:relative;margin-top:10px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.plot svg{display:block;width:100%;overflow:visible}
+.plot text{fill:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}
+.plot .g{stroke:#2b2d34;stroke-width:1}
+.plot .z{stroke:#5d626d;stroke-width:1}
+.plot .w{stroke:#6d727d;stroke-width:1;stroke-dasharray:3 4}
+.plot .m{stroke:var(--ink);stroke-width:2;fill:none;stroke-linejoin:round}
+.tip{position:absolute;top:0;left:0;pointer-events:none;background:#000d;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.45;white-space:nowrap;z-index:3;opacity:0}
+.tip.on{opacity:1}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--sub);margin-top:8px}
+.legend .sw{margin-right:6px}
+.legend .x{color:var(--miss);font-weight:800;margin-right:6px}
+details{margin-top:10px}
+summary{min-height:44px;display:flex;align-items:center;color:var(--sub);font-size:14px;list-style-position:inside}
+summary::before{content:"▸";margin-right:8px}
+details[open] summary::before{content:"▾"}
+summary::-webkit-details-marker{display:none}
+.more{margin-top:10px;width:100%}
+.aim{max-width:420px;margin-inline:auto}
+footer{margin-top:28px;color:var(--sub);font-size:13px}
+@media (max-width:819px){
+ #tabs{display:flex}
+ .panes{grid-template-columns:1fr}
+ .pane:not(.on){display:none}
+ .pane.on{border-color:var(--line)}
+ .pane header h2{display:none}
+ .pane header:not(:has(button:not([hidden]))){display:none}
+ .two{grid-template-columns:1fr}
+ .top .seg{width:100%}
+ .top .seg button{flex:1;padding:0 8px}
+ .card{padding:16px 14px}
+ th,td{padding-inline:5px}
+ .tile{flex-basis:calc(50% - 1px)}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+  <div><h1>osu! 리플레이 분석기</h1><p class="sub">빨리 치는지, 늦게 치는지, 어디가 약한지 찾아요</p></div>
+  <div class="seg" id="ver" role="group" aria-label="버전 선택">
+    <button data-v="auto" aria-pressed="true">자동</button><button data-v="lazer" aria-pressed="false">lazer</button><button data-v="stable" aria-pressed="false">stable</button>
+  </div>
+</div>
+<p id="detect" class="sub" aria-live="polite">리플레이를 올리면 버전을 자동으로 감지해요.</p>
+<div class="seg" id="tabs" role="tablist" aria-label="게임 모드">
+  <button role="tab" id="tab0" data-m="0" aria-controls="pane0" aria-selected="true">스탠다드</button><button role="tab" id="tab3" data-m="3" aria-controls="pane3" aria-selected="false">매니아</button>
+</div>
+<div class="panes" id="panes"></div>
+<main id="out" aria-live="polite"></main>
+<footer>파일은 이 기기 안에서만 처리하고 어디에도 보내지 않아요. osu! 공식 도구가 아닌 비공식 분석기예요.</footer>
+</div>
+<!-- 외부 라이브러리 (수정 없이 포함, 모두 MIT License)
+LZMA-JS: © 2016 Nathan Rugg / fflate: Copyright (c) 2026 Arjun Barrett / js-md5: Copyright 2014-2026 Chen, Yi-Cyuan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<script data-part="lib">/*! LZMA-JS 2.3.2 (decoder) - https://github.com/LZMA-JS/LZMA-JS (MIT) */
+var e=function(){"use strict";function r(e,r){postMessage({action:nr,cbn:r,result:e})}function o(e){var r=[];return r[e-1]=void 0,r}function n(e,r){return i(e[0]+r[0],e[1]+r[1])}function t(e,r){var o,n;return e[0]==r[0]&&e[1]==r[1]?0:(o=0>e[1],n=0>r[1],o&&!n?-1:!o&&n?1:d(e,r)[1]<0?-1:1)}function i(e,r){var o,n;for(r%=0x10000000000000000,e%=0x10000000000000000,o=r%ir,n=Math.floor(e/ir)*ir,r=r-o+n,e=e-n+o;0>e;)e+=ir,r-=ir;for(;e>4294967295;)e-=ir,r+=ir;for(r%=0x10000000000000000;r>0x7fffffff00000000;)r-=0x10000000000000000;for(;-0x8000000000000000>r;)r+=0x10000000000000000;return[e,r]}function u(e){return e>=0?[e,0]:[e+ir,-ir]}function s(e){return e[0]>=2147483648?~~Math.max(Math.min(e[0]-ir,2147483647),-2147483648):~~Math.max(Math.min(e[0],2147483647),-2147483648)}function d(e,r){return i(e[0]-r[0],e[1]-r[1])}function c(e,r){return e.ab=r,e.cb=0,e.O=r.length,e}function m(e){return e.cb>=e.O?-1:255&e.ab[e.cb++]}function a(e){return e.ab=o(32),e.O=0,e}function _(e){var r=e.ab;return r.length=e.O,r}function f(e,r,o,n){p(r,o,e.ab,e.O,n),e.O+=n}function p(e,r,o,n,t){for(var i=0;t>i;++i)o[n+i]=e[r+i]}function D(e,r,o){var n,t,i,s,d="",c=[];for(t=0;5>t;++t){if(i=m(r),-1==i)throw Error("truncated input");c[t]=i<<24>>24}if(n=N({}),!z(n,c))throw Error("corrupted input");for(t=0;64>t;t+=8){if(i=m(r),-1==i)throw Error("truncated input");i=i.toString(16),1==i.length&&(i="0"+i),d=i+""+d}/^0+$|^f+$/i.test(d)?e.N=ur:(s=parseInt(d,16),e.N=s>4294967295?ur:u(s)),e.Q=B(n,r,o,e.N)}function l(e,r){return e.S=a({}),D(e,c({},r),e.S),e}function g(e,r,o){var n=e.D-r-1;for(0>n&&(n+=e.c);0!=o;--o)n>=e.c&&(n=0),e.x[e.D++]=e.x[n++],e.D>=e.c&&w(e)}function v(e,r){(null==e.x||e.c!=r)&&(e.x=o(r)),e.c=r,e.D=0,e.w=0}function w(e){var r=e.D-e.w;r&&(f(e.V,e.x,e.w,r),e.D>=e.c&&(e.D=0),e.w=e.D)}function R(e,r){var o=e.D-r-1;return 0>o&&(o+=e.c),e.x[o]}function h(e,r){e.x[e.D++]=r,e.D>=e.c&&w(e)}function P(e){w(e),e.V=null}function C(e){return e-=2,4>e?e:3}function S(e){return 4>e?0:10>e?e-3:e-6}function M(e,r){return e.h=r,e.bb=null,e.X=1,e}function L(e){if(!e.X)throw Error("bad state");if(e.bb)throw Error("No encoding");return y(e),e.X}function y(e){var r=I(e.h);if(-1==r)throw Error("corrupted input");e.$=ur,e.Z=e.h.d,(r||t(e.h.U,sr)>=0&&t(e.h.d,e.h.U)>=0)&&(w(e.h.b),P(e.h.b),e.h.a.K=null,e.X=0)}function B(e,r,o,n){return e.a.K=r,P(e.b),e.b.V=o,b(e),e.f=0,e.l=0,e.T=0,e.R=0,e._=0,e.U=n,e.d=sr,e.I=0,M({},e)}function I(e){var r,o,i,d,c,m;if(m=s(e.d)&e.P,Q(e.a,e.q,(e.f<<4)+m)){if(Q(e.a,e.E,e.f))i=0,Q(e.a,e.s,e.f)?(Q(e.a,e.u,e.f)?(Q(e.a,e.r,e.f)?(o=e._,e._=e.R):o=e.R,e.R=e.T):o=e.T,e.T=e.l,e.l=o):Q(e.a,e.n,(e.f<<4)+m)||(e.f=7>e.f?9:11,i=1),i||(i=x(e.o,e.a,m)+2,e.f=7>e.f?8:11);else if(e._=e.R,e.R=e.T,e.T=e.l,i=2+x(e.C,e.a,m),e.f=7>e.f?7:10,c=q(e.j[C(i)],e.a),c>=4){if(d=(c>>1)-1,e.l=(2|1&c)<<d,14>c)e.l+=J(e.J,e.l-c-1,e.a,d);else if(e.l+=U(e.a,d-4)<<4,e.l+=F(e.t,e.a),0>e.l)return-1==e.l?1:-1}else e.l=c;if(t(u(e.l),e.d)>=0||e.l>=e.m)return-1;g(e.b,e.l,i),e.d=n(e.d,u(i)),e.I=R(e.b,0)}else r=Z(e.k,s(e.d),e.I),e.I=7>e.f?T(r,e.a):$(r,e.a,R(e.b,e.l)),h(e.b,e.I),e.f=S(e.f),e.d=n(e.d,dr);return 0}function N(e){e.b={},e.a={},e.q=o(192),e.E=o(12),e.s=o(12),e.u=o(12),e.r=o(12),e.n=o(192),e.j=o(4),e.J=o(114),e.t=K({},4),e.C=G({}),e.o=G({}),e.k={};for(var r=0;4>r;++r)e.j[r]=K({},6);return e}function b(e){e.b.w=0,e.b.D=0,X(e.q),X(e.n),X(e.E),X(e.s),X(e.u),X(e.r),X(e.J),H(e.k);for(var r=0;4>r;++r)X(e.j[r].B);A(e.C),A(e.o),X(e.t.B),V(e.a)}function z(e,r){var o,n,t,i,u,s,d;if(5>r.length)return 0;for(d=255&r[0],t=d%9,s=~~(d/9),i=s%5,u=~~(s/5),o=0,n=0;4>n;++n)o+=(255&r[1+n])<<8*n;return o>99999999||!W(e,t,i,u)?0:O(e,o)}function O(e,r){return 0>r?0:(e.z!=r&&(e.z=r,e.m=Math.max(e.z,1),v(e.b,Math.max(e.m,4096))),1)}function W(e,r,o,n){if(r>8||o>4||n>4)return 0;E(e.k,o,r);var t=1<<n;return k(e.C,t),k(e.o,t),e.P=t-1,1}function k(e,r){for(;r>e.e;++e.e)e.G[e.e]=K({},3),e.H[e.e]=K({},3)}function x(e,r,o){if(!Q(r,e.M,0))return q(e.G[o],r);var n=8;return n+=Q(r,e.M,1)?8+q(e.L,r):q(e.H[o],r)}function G(e){return e.M=o(2),e.G=o(16),e.H=o(16),e.L=K({},8),e.e=0,e}function A(e){X(e.M);for(var r=0;e.e>r;++r)X(e.G[r].B),X(e.H[r].B);X(e.L.B)}function E(e,r,n){var t,i;if(null==e.F||e.g!=n||e.y!=r)for(e.y=r,e.Y=(1<<r)-1,e.g=n,i=1<<e.g+e.y,e.F=o(i),t=0;i>t;++t)e.F[t]=j({})}function Z(e,r,o){return e.F[((r&e.Y)<<e.g)+((255&o)>>>8-e.g)]}function H(e){var r,o;for(o=1<<e.g+e.y,r=0;o>r;++r)X(e.F[r].v)}function T(e,r){var o=1;do o=o<<1|Q(r,e.v,o);while(256>o);return o<<24>>24}function $(e,r,o){var n,t,i=1;do if(t=o>>7&1,o<<=1,n=Q(r,e.v,(1+t<<8)+i),i=i<<1|n,t!=n){for(;256>i;)i=i<<1|Q(r,e.v,i);break}while(256>i);return i<<24>>24}function j(e){return e.v=o(768),e}function K(e,r){return e.A=r,e.B=o(1<<r),e}function q(e,r){var o,n=1;for(o=e.A;0!=o;--o)n=(n<<1)+Q(r,e.B,n);return n-(1<<e.A)}function F(e,r){var o,n,t=1,i=0;for(n=0;e.A>n;++n)o=Q(r,e.B,t),t<<=1,t+=o,i|=o<<n;return i}function J(e,r,o,n){var t,i,u=1,s=0;for(i=0;n>i;++i)t=Q(o,e,r+u),u<<=1,u+=t,s|=t<<i;return s}function Q(e,r,o){var n,t=r[o];return n=(e.i>>>11)*t,(-2147483648^n)>(-2147483648^e.p)?(e.i=n,r[o]=t+(2048-t>>>5)<<16>>16,-16777216&e.i||(e.p=e.p<<8|m(e.K),e.i<<=8),0):(e.i-=n,e.p-=n,r[o]=t-(t>>>5)<<16>>16,-16777216&e.i||(e.p=e.p<<8|m(e.K),e.i<<=8),1)}function U(e,r){var o,n,t=0;for(o=r;0!=o;--o)e.i>>>=1,n=e.p-e.i>>>31,e.p-=e.i&n-1,t=t<<1|1-n,-16777216&e.i||(e.p=e.p<<8|m(e.K),e.i<<=8);return t}function V(e){e.p=0,e.i=-1;for(var r=0;5>r;++r)e.p=e.p<<8|m(e.K)}function X(e){for(var r=e.length-1;r>=0;--r)e[r]=1024}function Y(e){for(var r,o,n,t=0,i=0,u=e.length,s=[],d=[];u>t;++t,++i){if(r=255&e[t],128&r)if(192==(224&r)){if(t+1>=u)return e;if(o=255&e[++t],128!=(192&o))return e;d[i]=(31&r)<<6|63&o}else{if(224!=(240&r))return e;if(t+2>=u)return e;if(o=255&e[++t],128!=(192&o))return e;if(n=255&e[++t],128!=(192&n))return e;d[i]=(15&r)<<12|(63&o)<<6|63&n}else{if(!r)return e;d[i]=r}16383==i&&(s.push(String.fromCharCode.apply(String,d)),i=-1)}return i>0&&(d.length=i,s.push(String.fromCharCode.apply(String,d))),s.join("")}function er(e){return e[1]+e[0]}function rr(e,o,n){function t(){try{for(var e,r=0,u=(new Date).getTime();L(c.d.Q);)if(++r%1e3==0&&(new Date).getTime()-u>200)return s&&(i=er(c.d.Q.h.d)/d,n(i)),tr(t,0),0;n(1),e=Y(_(c.d.S)),tr(o.bind(null,e),0)}catch(m){o(null,m)}}var i,u,s,d,c={},m=void 0===o&&void 0===n;if("function"!=typeof o&&(u=o,o=n=0),n=n||function(e){return void 0!==u?r(s?e:-1,u):void 0},o=o||function(e,r){return void 0!==u?postMessage({action:or,cbn:u,result:e,error:r}):void 0},m){for(c.d=l({},e);L(c.d.Q););return Y(_(c.d.S))}try{c.d=l({},e),d=er(c.d.N),s=d>-1,n(0)}catch(a){return o(null,a)}tr(t,0)}var or=2,nr=3,tr="function"==typeof setImmediate?setImmediate:setTimeout,ir=4294967296,ur=[4294967295,-ir],sr=[0,0],dr=[1,0];return"undefined"==typeof onmessage||"undefined"!=typeof window&&void 0!==window.document||!function(){onmessage=function(r){r&&r.W&&r.W.action==or&&e.decompress(r.W.W,r.W.cbn)}}(),{decompress:rr}}();this.LZMA=this.LZMA_WORKER=e;
+</script>
+<script data-part="lib">/*! fflate 0.8.4 - https://github.com/101arrowz/fflate (MIT) */
+!function(f){typeof module!='undefined'&&typeof exports=='object'?module.exports=f():typeof define!='undefined'&&define.amd?define(f):(typeof self!='undefined'?self:this).fflate=f()}(function(){var _e={};"use strict";_e.deflate=xt,_e.deflateSync=zt,_e.inflate=St,_e.inflateSync=At,_e.gzip=Tt,_e.compress=Tt,_e.gzipSync=It,_e.compressSync=It,_e.gunzip=Ft,_e.gunzipSync=qt,_e.zlib=jt,_e.zlibSync=Gt,_e.unzlib=Bt,_e.unzlibSync=Ht,_e.gzip=Tt,_e.compress=Tt,_e.decompress=Vt,_e.decompressSync=Yt,_e.strToU8=tn,_e.strFromU8=nn,_e.zip=mn,_e.zipSync=bn,_e.unzip=Sn,_e.unzipSync=An;var t=(typeof module!='undefined'&&typeof exports=='object'?function(_f){"use strict";var e,t,r,n=";var __w=require('worker_threads');__w.parentPort.on('message',function(m){onmessage({data:m})}),postMessage=function(m,t){__w.parentPort.postMessage(m,t)},close=process.exit;self=global";try{e=require("worker_threads"),t=e.Worker,r=e.isMarkedAsUntransferable}catch(e){}_f.default=t?function(e,o,s,a){var u=!1,i=new t(e+n,{eval:!0}).on("error",function(e){return a(e,null)}).on("message",function(e){return a(null,e)}).on("exit",function(e){e&&!u&&a(Error("exited with code "+e),null)});return i.postMessage(s),i.postMessage=function(e,n){r&&n&&(n=n.filter(function(e){return!r(e)})),t.prototype.postMessage.call(i,e,n)},i.terminate=function(){return u=!0,t.prototype.terminate.call(i)},i}:function(e,t,r,n){setImmediate(function(){return n(Error("async operations unsupported - update to Node 12+ (or Node 10-11 with the --experimental-worker CLI flag)"),null)});var o=function(){};return{terminate:o,postMessage:o}};return _f}:function(_f){"use strict";var e={};_f.default=function(r,t,s,a){var n=new Worker(e[t]||(e[t]=URL.createObjectURL(new Blob([r+';addEventListener("error",function(e){e=e.error;postMessage({$e$:[e.message,e.code,e.stack]})})'],{type:"text/javascript"}))));return n.onmessage=function(e){var r=e.data,t=r.$e$;if(t){var s=Error(t[0]);s.code=t[1],s.stack=t[2],a(s,null)}else a(null,r)},n.postMessage(s),n};return _f})({}),n=Uint8Array,r=Uint16Array,e=Int32Array,i=new n([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),o=new n([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),s=new n([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),a=function(t,n){for(var i=new r(31),o=0;o<31;++o)i[o]=n+=1<<t[o-1];var s=new e(i[30]);for(o=1;o<30;++o)for(var a=i[o];a<i[o+1];++a)s[a]=a-i[o]<<5|o;return{b:i,r:s}},u=a(i,2),h=u.b,f=u.r;h[28]=258,f[258]=28;for(var c=a(o,0),l=c.b,p=c.r,v=new r(32768),d=0;d<32768;++d){var g=(43690&d)>>1|(21845&d)<<1;v[d]=((65280&(g=(61680&(g=(52428&g)>>2|(13107&g)<<2))>>4|(3855&g)<<4))>>8|(255&g)<<8)>>1}var y=function(t,n,e){for(var i=t.length,o=0,s=new r(n);o<i;++o)t[o]&&++s[t[o]-1];var a,u=new r(n);for(o=1;o<n;++o)u[o]=u[o-1]+s[o-1]<<1;if(e){a=new r(1<<n);var h=15-n;for(o=0;o<i;++o)if(t[o])for(var f=o<<4|t[o],c=n-t[o],l=u[t[o]-1]++<<c,p=l|(1<<c)-1;l<=p;++l)a[v[l]>>h]=f}else for(a=new r(i),o=0;o<i;++o)t[o]&&(a[o]=v[u[t[o]-1]++]>>15-t[o]);return a},m=new n(288);for(d=0;d<144;++d)m[d]=8;for(d=144;d<256;++d)m[d]=9;for(d=256;d<280;++d)m[d]=7;for(d=280;d<288;++d)m[d]=8;var b=new n(32);for(d=0;d<32;++d)b[d]=5;var w=y(m,9,0),x=y(m,9,1),z=y(b,5,0),k=y(b,5,1),M=function(t){for(var n=t[0],r=1;r<t.length;++r)t[r]>n&&(n=t[r]);return n},S=function(t,n,r){var e=n/8|0;return(t[e]|t[e+1]<<8)>>(7&n)&r},A=function(t,n){var r=n/8|0;return(t[r]|t[r+1]<<8|t[r+2]<<16)>>(7&n)},D=function(t){return(t+7)/8|0},C=function(t,r,e){return(null==r||r<0)&&(r=0),(null==e||e>t.length)&&(e=t.length),new n(t.subarray(r,e))};_e.FlateErrorCode={UnexpectedEOF:0,InvalidBlockType:1,InvalidLengthLiteral:2,InvalidDistance:3,StreamFinished:4,NoStreamHandler:5,InvalidHeader:6,NoCallback:7,InvalidUTF8:8,InvalidExtraField:9,InvalidDate:10,FilenameTooLong:11,StreamFinishing:12,InvalidZipData:13,UnknownCompressionMethod:14,CommentTooLong:15};var T=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","invalid extra field","date not in range 1980-2099","filename too long","stream finishing","invalid zip data","comment too long"],I=function(t,n,r){var e=Error(n||T[t]);if(e.code=t,Error.captureStackTrace&&Error.captureStackTrace(e,I),!r)throw e;return e},U=function(t,r,e,a){var u=t.length,f=a?a.length:0,c=8*u,p=!e,v=r.i,d=p||2!=v,g=r.f||0,m=r.p||0,b=r.b||0,w=r.l,z=r.d,T=r.m,U=r.n;if(!u||g&&!w)return p?new n(0):e.subarray(0,r.b||0);p&&(e=new n(3*u));var O=function(t){var r=e.length;if(t>r){var i=new n(Math.max(2*r,t));i.set(e),e=i}};do{if(!w){g=S(t,m,1);var F=S(t,m+1,3);if(m+=3,!F){var q=t[(V=D(m)+4)-4]|t[V-3]<<8,E=V+q;if(E>u){v&&I(0);break}d&&O(b+q),e.set(t.subarray(V,Math.min(E,V+e.length-b)),b),r.b=b+=q,r.p=m=8*E,r.f=g;continue}if(1==F)w=x,z=k,T=9,U=5;else if(2==F){var Z=S(t,m,31)+257,j=S(t,m+10,15)+4,G=Z+S(t,m+5,31)+1;m+=14;for(var $=new n(G),L=new n(19),B=0;B<j;++B)L[s[B]]=S(t,m+3*B,7);m+=3*j;var H=M(L),N=(1<<H)-1,P=y(L,H,1);for(B=0;B<G;){var V,Y=P[S(t,m,N)];if(m+=15&Y,(V=Y>>4)<16)$[B++]=V;else{var J=0,K=0;for(16==V?(K=3+S(t,m,3),m+=2,J=$[B-1]):17==V?(K=3+S(t,m,7),m+=3):18==V&&(K=11+S(t,m,127),m+=7);K--;)$[B++]=J}}var Q=$.subarray(0,Z),R=$.subarray(Z);T=M(Q),U=M(R),w=y(Q,T,1),z=y(R,U,1)}else I(1);if(m>c){v&&I(0);break}}d&&O(b+131072);for(var W=(1<<T)-1,X=(1<<U)-1,_=m;;_=m){var tt=(J=w[A(t,m)&W])>>4;if((m+=15&J)>c){v&&I(0);break}if(J||I(2),tt<256)e[b++]=tt;else{if(256==tt){_=m,w=null;break}var nt=tt-254;tt>264&&(nt=S(t,m,(1<<(it=i[B=tt-257]))-1)+h[B],m+=it);var rt=z[A(t,m)&X],et=rt>>4;if(rt||I(3),m+=15&rt,R=l[et],et>3){var it=o[et];R+=A(t,m)&(1<<it)-1,m+=it}if(m>c){v&&I(0);break}d&&O(b+131072);var ot=b+nt;if(b<R){var st=f-R,at=Math.min(R,ot);for(st+b<0&&I(3);b<at;++b)e[b]=a[st+b]}for(;b<ot;++b)e[b]=e[b-R]}}r.l=w,r.p=_,r.b=b,r.f=g,w&&(g=1,r.m=T,r.d=z,r.n=U)}while(!g&&(d||b<e.length));return b!=e.length&&p?C(e,0,b):e.subarray(0,b)},O=function(t,n,r){var e=n/8|0;t[e]|=r<<=7&n,t[e+1]|=r>>8},F=function(t,n,r){var e=n/8|0;t[e]|=r<<=7&n,t[e+1]|=r>>8,t[e+2]|=r>>16},q=function(t,e){for(var i=[],o=0;o<t.length;++o)t[o]&&i.push({s:o,f:t[o]});var s=i.length,a=i.slice();if(s<=1){var u=s&&i[0].s,h=new n(u+1);return h[u]=1,{t:h,l:1}}i.sort(function(t,n){return t.f-n.f}),i.push({s:-1,f:25001});var f=i[0],c=i[1],l=0,p=1,v=2;for(i[0]={s:-1,f:f.f+c.f,l:f,r:c};p!=s-1;)f=i[i[l].f<i[v].f?l++:v++],c=i[l!=p&&i[l].f<i[v].f?l++:v++],i[p++]={s:-1,f:f.f+c.f,l:f,r:c};var d=a[0].s;for(o=1;o<s;++o)a[o].s>d&&(d=a[o].s);var g=new r(d+1),y=E(i[p-1],g,0);if(y>e){o=0;var m=0,b=y-e,w=1<<b;for(a.sort(function(t,n){return g[n.s]-g[t.s]||t.f-n.f});o<s;++o){var x=a[o].s;if(!(g[x]>e))break;m+=w-(1<<y-g[x]),g[x]=e}for(m>>=b;m>0;){var z=a[o].s;g[z]<e?m-=1<<e-g[z]++-1:++o}for(;o>=0&&m;--o){var k=a[o].s;g[k]==e&&(--g[k],++m)}y=e}return{t:new n(g),l:y}},E=function(t,n,r){return-1==t.s?Math.max(E(t.l,n,r+1),E(t.r,n,r+1)):n[t.s]=r},Z=function(t){for(var n=t.length;n&&!t[--n];);for(var e=new r(++n),i=0,o=t[0],s=1,a=function(t){e[i++]=t},u=1;u<=n;++u)if(t[u]==o&&u!=n)++s;else{if(!o&&s>2){for(;s>138;s-=138)a(32754);s>2&&(a(s>10?s-11<<5|28690:s-3<<5|12305),s=0)}else if(s>3){for(a(o),--s;s>6;s-=6)a(8304);s>2&&(a(s-3<<5|8208),s=0)}for(;s--;)a(o);s=1,o=t[u]}return{c:e.subarray(0,i),n:n}},j=function(t,n){for(var r=0,e=0;e<n.length;++e)r+=t[e]*n[e];return r},G=function(t,n,r){var e=r.length,i=D(n+2);t[i]=e,t[i+1]=e>>8,t[i+2]=255^t[i],t[i+3]=255^t[i+1];for(var o=0;o<e;++o)t[i+o+4]=r[o];return 8*(i+4+e)},$=function(t,n,e,a,u,h,f,c,l,p,v){O(n,v++,e),++u[256];for(var d=q(u,15),g=d.t,x=d.l,k=q(h,15),M=k.t,S=k.l,A=Z(g),D=A.c,C=A.n,T=Z(M),I=T.c,U=T.n,E=new r(19),$=0;$<D.length;++$)++E[31&D[$]];for($=0;$<I.length;++$)++E[31&I[$]];for(var L=q(E,7),B=L.t,H=L.l,N=19;N>4&&!B[s[N-1]];--N);var P,V,Y,J,K=p+5<<3,Q=j(u,m)+j(h,b)+f,R=j(u,g)+j(h,M)+f+14+3*N+j(E,B)+2*E[16]+3*E[17]+7*E[18];if(l>=0&&K<=Q&&K<=R)return G(n,v,t.subarray(l,l+p));if(O(n,v,1+(R<Q)),v+=2,R<Q){P=y(g,x,0),V=g,Y=y(M,S,0),J=M;var W=y(B,H,0);for(O(n,v,C-257),O(n,v+5,U-1),O(n,v+10,N-4),v+=14,$=0;$<N;++$)O(n,v+3*$,B[s[$]]);v+=3*N;for(var X=[D,I],_=0;_<2;++_){var tt=X[_];for($=0;$<tt.length;++$)O(n,v,W[rt=31&tt[$]]),v+=B[rt],rt>15&&(O(n,v,tt[$]>>5&127),v+=tt[$]>>12)}}else P=w,V=m,Y=z,J=b;for($=0;$<c;++$){var nt=a[$];if(nt>255){var rt;F(n,v,P[257+(rt=nt>>18&31)]),v+=V[rt+257],rt>7&&(O(n,v,nt>>23&31),v+=i[rt]);var et=31&nt;F(n,v,Y[et]),v+=J[et],et>3&&(F(n,v,nt>>5&8191),v+=o[et])}else F(n,v,P[nt]),v+=V[nt]}return F(n,v,P[256]),v+V[256]},L=new e([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),B=new n(0),H=function(t,s,a,u,h,c){var l=null==c.z?t.length:c.z,v=new n(u+l+5*(1+Math.ceil(l/7e3))+h),d=v.subarray(u,v.length-h),g=c.l,y=7&(c.r||0),m=c.w||0;if(s){y&&(d[0]=c.r>>3);for(var b=L[s-1],w=b>>13,x=8191&b,z=(1<<a)-1,k=c.p||new r(32768),M=c.h||new r(z+1),S=Math.ceil(a/3),A=2*S,T=function(n){return(t[n]^t[n+1]<<S^t[n+2]<<A)&z},I=new e(25e3),U=new r(288),O=new r(32),F=0,q=0,E=c.i||0,Z=0,j=m;E+2<l;++E){var B=T(E),H=32767&E,N=M[B];if(k[H]=N,M[B]=H,m<=E){var P=l-E;if((F>7e3||Z>24576)&&(P>423||!g)){y=$(t,d,0,I,U,O,q,Z,j,E-j,y),Z=F=q=0,j=E;for(var V=0;V<286;++V)U[V]=0;for(V=0;V<30;++V)O[V]=0}var Y=2,J=0,K=x,Q=H-N&32767;if(P>2&&B==T(E-Q))for(var R=Math.min(w,P)-1,W=Math.min(32767,E),X=Math.min(258,P);Q<=W&&--K&&H!=N;){if(t[E+Y]==t[E+Y-Q]){for(var _=0;_<X&&t[E+_]==t[E+_-Q];++_);if(_>Y){if(Y=_,J=Q,_>R)break;var tt=Math.min(Q,_-2),nt=0;for(V=0;V<tt;++V){var rt=E-Q+V&32767,et=rt-k[rt]&32767;et>nt&&(nt=et,N=rt)}}}Q+=(H=N)-(N=k[H])&32767}if(J){I[Z++]=268435456|f[Y]<<18|p[J];var it=31&f[Y],ot=31&p[J];q+=i[it]+o[ot],++U[257+it],++O[ot],m=E+Y,++F}else I[Z++]=t[E],++U[t[E]]}}for(E=Math.max(E,m);E<l;++E)I[Z++]=t[E],++U[t[E]];y=$(t,d,g,I,U,O,q,Z,j,E-j,y),g||(c.r=7&y|d[y/8|0]<<3,y-=7,c.h=M,c.p=k,c.i=E)}else{var st=Math.max(l,m+g);for(E=m;E<st;E+=65535){var at=E+65535;at>=l&&(d[y/8|0]=g,at=l),y=G(d,y+1,t.subarray(E,at))}c.i=l}return C(v,0,u+D(y)+h)},N=function(){for(var t=new Int32Array(256),n=0;n<256;++n){for(var r=n,e=9;--e;)r=(1&r&&-306674912)^r>>>1;t[n]=r}return t}(),P=function(){var t=-1;return{p:function(n){for(var r=t,e=0;e<n.length;++e)r=N[255&r^n[e]]^r>>>8;t=r},d:function(){return~t}}},V=function(){var t=1,n=0;return{p:function(r){for(var e=t,i=n,o=0|r.length,s=0;s!=o;){for(var a=Math.min(s+2655,o);s<a;++s)i+=e+=r[s];e=(65535&e)+15*(e>>16),i=(65535&i)+15*(i>>16)}t=e,n=i},d:function(){return(255&(t%=65521))<<24|(65280&t)<<8|(255&(n%=65521))<<8|n>>8}}},Y=function(t,r,e,i,o){if(!o&&(o={l:1},r.dictionary)){var s=r.dictionary.subarray(-32768),a=new n(s.length+t.length);a.set(s),a.set(t,s.length),t=a,o.w=s.length}return H(t,null==r.level?6:r.level,null==r.mem?o.l?Math.ceil(1.5*Math.max(8,Math.min(13,Math.log(t.length)))):20:12+r.mem,e,i,o)},J=function(t,n){var r={};for(var e in t)r[e]=t[e];for(var e in n)r[e]=n[e];return r},K=function(t,n,r){for(var e=t(),i=""+t,o=i.slice(i.indexOf("[")+1,i.lastIndexOf("]")).replace(/\s+/g,"").split(","),s=0;s<e.length;++s){var a=e[s],u=o[s];if("function"==typeof a){n+=";"+u+"=";var h=""+a;if(a.prototype)if(-1!=h.indexOf("[native code]")){var f=h.indexOf(" ",8)+1;n+=h.slice(f,h.indexOf("(",f))}else for(var c in n+=h,a.prototype)n+=";"+u+".prototype."+c+"="+a.prototype[c];else n+=h}else r[u]=a}return n},Q=[],R=function(n,r,e,i,o){if(!Q[i]){for(var s="",a={},u=0;u<n.length;++u)s=K(n[u],s,a);Q[i]={c:s,e:a}}var h=J({},Q[i].e);return(0,t.default)(Q[i].c+";$x$="+e+";onmessage=function(e){for(var k in e.data)self[k]=e.data[k];"+r+"}",i,h,o)},W=function(){return[n,r,e,i,o,s,h,l,x,k,v,T,y,M,S,A,D,C,I,U,At,et,it]},X=function(){return[n,r,e,i,o,s,f,p,w,m,z,b,v,L,B,y,O,F,q,E,Z,j,G,$,D,C,H,Y,zt,et]},_=function(){return[lt,dt,ft,P,N]},tt=function(){return[pt,vt]},nt=function(){return[gt,ft,V]},rt=function(){return[yt]},et=function(t){return postMessage(t,[t.buffer])},it=function(t){return t&&{out:t.size&&new n(t.size),dictionary:t.dictionary}},ot=function(t,n,r,e,i,o){var s=R(r,"onmessage=$x$",e,i,function(t,n){s.terminate(),o(t,n)});return s.postMessage([t,n],n.consume?[t.buffer]:[]),function(){s.terminate()}},st=function(t,n,r,e,i,o,s){var a=0,u=R(t,"var s;onmessage=function(e){var m=e.data;Array.isArray(m)?m[0]?(s.push(m[0],m[1]),postMessage([m[0].length])):s.flush(m[1]):(s=$x$(m)).ondata=function(d,f){postMessage([d,f],[d.buffer])}}",e,i,function(t,r){n.ondata||I(5),t?(u.terminate(),n.ondata(t,null,null)):Array.isArray(r)?1==r.length?(n.queuedSize-=r[0],n.ondrain&&n.ondrain(r[0]),3!=a||n.queuedSize||u.terminate()):(r[1]&&(a|=2),n.ondata(t,r[0],r[1])):s(r)});u.postMessage(r),n.queuedSize=0,n.push=function(t,r){n.ondata||I(5),a&&n.ondata(I(4,0,1),null,null),n.queuedSize+=t.length,r&&(a|=1),u.postMessage([t,r],"[object ArrayBuffer]"==Object.prototype.toString.call(t.buffer)?[t.buffer]:[])},n.terminate=function(){u.terminate()},o&&(n.flush=function(t){u.postMessage([0,t])})},at=function(t,n){return t[n]|t[n+1]<<8},ut=function(t,n){return(t[n]|t[n+1]<<8|t[n+2]<<16|t[n+3]<<24)>>>0},ht=function(t,n){return ut(t,n)+4294967296*ut(t,n+4)},ft=function(t,n,r){for(;r;++n)t[n]=r,r>>>=8},ct=function(t,n,r){for(;r;++n)r-=t[n]=r%256,r/=256},lt=function(t,n){var r=n.filename;if(t[0]=31,t[1]=139,t[2]=8,t[8]=n.level<2?4:9==n.level?2:0,t[9]=3,0!=n.mtime&&ft(t,4,Math.floor(new Date(n.mtime||Date.now())/1e3)),r){t[3]=8;for(var e=0;e<=r.length;++e)t[e+10]=r.charCodeAt(e)}},pt=function(t){31==t[0]&&139==t[1]&&8==t[2]||I(6,"invalid gzip data");var n=t[3],r=10;4&n&&(r+=2+(t[10]|t[11]<<8));for(var e=(n>>3&1)+(n>>4&1);e>0;e-=!t[r++]);return r+(2&n)},vt=function(t){var n=t.length;return(t[n-4]|t[n-3]<<8|t[n-2]<<16|t[n-1]<<24)>>>0},dt=function(t){return 10+(t.filename?t.filename.length+1:0)},gt=function(t,n){var r=n.level,e=0==r?0:r<6?1:9==r?3:2;if(t[0]=120,t[1]=e<<6|(n.dictionary&&32),t[1]|=31-(t[0]<<8|t[1])%31,n.dictionary){var i=V();i.p(n.dictionary),ft(t,2,i.d())}},yt=function(t,n){return(8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31)&&I(6,"invalid zlib data"),(t[1]>>5&1)==+!n&&I(6,"invalid zlib data: "+(32&t[1]?"need":"unexpected")+" dictionary"),2+(t[1]>>3&4)};function mt(t,n){return"function"==typeof t&&(n=t,t={}),this.ondata=n,t}var bt=function(){function t(t,r){if("function"==typeof t&&(r=t,t={}),this.ondata=r,this.o=t||{},this.s={l:0,z:0},this.b=new n(98304),this.o.dictionary){var e=this.o.dictionary.subarray(-32768);this.b.set(e),this.s.z=this.s.w=e.length}}return t.prototype.p=function(t,n){this.ondata(Y(t,this.o,0,0,this.s),n)},t.prototype.push=function(t,r){this.ondata||I(5),this.s.l&&I(4);var e=t.length+this.s.z;if(e>this.b.length){if(e>2*this.b.length-32768){var i=new n(-32768&e);i.set(this.b.subarray(0,this.s.z)),this.b=i}var o=this.b.length-this.s.z;this.b.set(t.subarray(0,o),this.s.z),this.s.z=this.b.length,this.p(this.b,!1),this.b.set(this.b.subarray(-32768)),this.b.set(t.subarray(o),32768),this.s.z=t.length-o+32768,this.s.i=32766,this.s.w=32768}else this.b.set(t,this.s.z),this.s.z+=t.length;this.s.l=1&r,(this.s.z>this.s.w+8191||r)&&(this.p(this.b,r||!1),this.s.w=this.s.i,this.s.i-=2),r&&(this.s=this.o={l:1},this.b=B)},t.prototype.flush=function(t){if(this.ondata||I(5),this.s.l&&I(4),this.p(this.b,!1),this.s.w=this.s.i,this.s.i-=2,t){var r=new n(6);r[0]=this.s.r>>3;var e=G(r,1+(7&this.s.r),B);this.s.r=0,this.ondata(r.subarray(0,e>>3),!1)}},t}();_e.Deflate=bt;var wt=function(){return function(t,n){st([X,function(){return[bt]}],this,mt.call(this,t,n),function(t){return new bt(t)},6,1)}}();function xt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),ot(t,n,[X],function(t){return et(zt(t.data[0],t.data[1]))},0,r)}function zt(t,n){return Y(t,n||{},0,0)}_e.AsyncDeflate=wt;var kt=function(){function t(t,r){"function"==typeof t&&(r=t,t={}),this.ondata=r;var e=t&&t.dictionary&&t.dictionary.subarray(-32768);this.s={i:0,b:e?e.length:0},this.o=new n(32768),this.p=new n(0),e&&this.o.set(e)}return t.prototype.e=function(t){if(this.ondata||I(5),this.d&&I(4),this.p.length){if(t.length){var r=new n(this.p.length+t.length);r.set(this.p),r.set(t,this.p.length),this.p=r}}else this.p=t},t.prototype.c=function(t){this.s.i=+(this.d=t||!1);var r=this.s.b,e=U(this.p,this.s,this.o);if(this.ondata(C(e,r,this.s.b),this.d),this.o=new n(e.buffer,e.byteOffset),this.s.b>262144){var i=this.o.subarray(this.s.b-32768,this.s.b);this.o.length>1048575&&(this.o=new n(524288)),this.o.set(i),this.s.b=32768}this.p=C(this.p,this.s.p/8|0),this.s.p&=7},t.prototype.push=function(t,n){this.e(t),this.c(n)},t}();_e.Inflate=kt;var Mt=function(){return function(t,n){st([W,function(){return[kt]}],this,mt.call(this,t,n),function(t){return new kt(t)},7,0)}}();function St(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),ot(t,n,[W],function(t){return et(At(t.data[0],it(t.data[1])))},1,r)}function At(t,n){return U(t,{i:2},n&&n.out,n&&n.dictionary)}_e.AsyncInflate=Mt;var Dt=function(){function t(t,n){this.c=P(),this.l=0,this.v=1,bt.call(this,t,n)}return t.prototype.push=function(t,n){this.c.p(t),this.l+=t.length,bt.prototype.push.call(this,t,n)},t.prototype.p=function(t,n){var r=Y(t,this.o,this.v&&dt(this.o),n&&8,this.s);this.v&&(lt(r,this.o),this.v=0),n&&(ft(r,r.length-8,this.c.d()),ft(r,r.length-4,this.l)),this.ondata(r,n)},t.prototype.flush=function(t){bt.prototype.flush.call(this,t)},t}();_e.Gzip=Dt,_e.Compress=Dt;var Ct=function(){return function(t,n){st([X,_,function(){return[bt,Dt]}],this,mt.call(this,t,n),function(t){return new Dt(t)},8,1)}}();function Tt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),ot(t,n,[X,_,function(){return[It]}],function(t){return et(It(t.data[0],t.data[1]))},2,r)}function It(t,n){n||(n={});var r=P(),e=t.length;r.p(t);var i=Y(t,n,dt(n),8),o=i.length;return lt(i,n),ft(i,o-8,r.d()),ft(i,o-4,e),i}_e.AsyncGzip=Ct,_e.AsyncCompress=Ct;var Ut=function(){function t(t,n){this.v=1,this.r=0,kt.call(this,t,n)}return t.prototype.push=function(t,r){for(;;){if(kt.prototype.e.call(this,t),this.r+=t.length,this.v){var e=this.p.subarray(this.v-1),i=e.length>3?pt(e):4;if(i>e.length){if(!r)return}else this.v>1&&this.onmember&&this.onmember(this.r-e.length);this.p=e.subarray(i),this.v=0}if(kt.prototype.c.call(this,0),!this.s.f||this.s.l)break;this.v=D(this.s.p)+9,this.s={i:0},this.o=new n(0),t=new n(0)}r&&kt.prototype.c.call(this,r)},t}();_e.Gunzip=Ut;var Ot=function(){return function(t,n){var r=this;st([W,tt,function(){return[kt,Ut]}],this,mt.call(this,t,n),function(t){var n=new Ut(t);return n.onmember=function(t){return postMessage(t)},n},9,0,function(t){return r.onmember&&r.onmember(t)})}}();function Ft(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),ot(t,n,[W,tt,function(){return[qt]}],function(t){return et(qt(t.data[0],t.data[1]))},3,r)}function qt(t,r){var e=pt(t),i=t.length-e-8,o=vt(t);return(i<0||o>1032*i)&&I(6,"invalid gzip data"),U(t.subarray(e,-8),{i:2},r&&r.out||new n(o),r&&r.dictionary)}_e.AsyncGunzip=Ot;var Et=function(){function t(t,n){this.c=V(),this.v=1,bt.call(this,t,n)}return t.prototype.push=function(t,n){this.c.p(t),bt.prototype.push.call(this,t,n)},t.prototype.p=function(t,n){var r=Y(t,this.o,this.v&&(this.o.dictionary?6:2),n&&4,this.s);this.v&&(gt(r,this.o),this.v=0),n&&ft(r,r.length-4,this.c.d()),this.ondata(r,n)},t.prototype.flush=function(t){bt.prototype.flush.call(this,t)},t}();_e.Zlib=Et;var Zt=function(){return function(t,n){st([X,nt,function(){return[bt,Et]}],this,mt.call(this,t,n),function(t){return new Et(t)},10,1)}}();function jt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),ot(t,n,[X,nt,function(){return[Gt]}],function(t){return et(Gt(t.data[0],t.data[1]))},4,r)}function Gt(t,n){n||(n={});var r=V();r.p(t);var e=Y(t,n,n.dictionary?6:2,4);return gt(e,n),ft(e,e.length-4,r.d()),e}_e.AsyncZlib=Zt;var $t=function(){function t(t,n){kt.call(this,t,n),this.v=t&&t.dictionary?2:1}return t.prototype.push=function(t,n){if(kt.prototype.e.call(this,t),this.v){if(this.p.length<6&&!n)return;this.p=this.p.subarray(yt(this.p,this.v-1)),this.v=0}n&&(this.p.length<4&&I(6,"invalid zlib data"),this.p=this.p.subarray(0,-4)),kt.prototype.c.call(this,n)},t}();_e.Unzlib=$t;var Lt=function(){return function(t,n){st([W,rt,function(){return[kt,$t]}],this,mt.call(this,t,n),function(t){return new $t(t)},11,0)}}();function Bt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),ot(t,n,[W,rt,function(){return[Ht]}],function(t){return et(Ht(t.data[0],it(t.data[1])))},5,r)}function Ht(t,n){return U(t.subarray(yt(t,n&&n.dictionary),-4),{i:2},n&&n.out,n&&n.dictionary)}_e.AsyncUnzlib=Lt;var Nt=function(){function t(t,n){this.o=mt.call(this,t,n)||{},this.G=Ut,this.I=kt,this.Z=$t}return t.prototype.i=function(){var t=this;this.s.ondata=function(n,r){t.ondata(n,r)}},t.prototype.push=function(t,r){if(this.ondata||I(5),this.s)this.s.push(t,r);else{if(this.p&&this.p.length){var e=new n(this.p.length+t.length);e.set(this.p),e.set(t,this.p.length),this.p=e}else this.p=t;(this.p.length>2||r)&&(this.s=31==this.p[0]&&139==this.p[1]&&8==this.p[2]?new this.G(this.o):8!=(15&this.p[0])||this.p[0]>>4>7||(this.p[0]<<8|this.p[1])%31?new this.I(this.o):new this.Z(this.o),this.i(),this.s.push(this.p,r),this.p=null)}},t}();_e.Decompress=Nt;var Pt=function(){function t(t,n){Nt.call(this,t,n),this.queuedSize=0,this.G=Ot,this.I=Mt,this.Z=Lt}return t.prototype.i=function(){var t=this;this.s.ondata=function(n,r,e){t.ondata(n,r,e)},this.s.ondrain=function(n){t.queuedSize-=n,t.ondrain&&t.ondrain(n)}},t.prototype.push=function(t,n){this.queuedSize+=t.length,Nt.prototype.push.call(this,t,n)},t}();function Vt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),31==t[0]&&139==t[1]&&8==t[2]?Ft(t,n,r):8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31?St(t,n,r):Bt(t,n,r)}function Yt(t,n){return 31==t[0]&&139==t[1]&&8==t[2]?qt(t,n):8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31?At(t,n):Ht(t,n)}_e.AsyncDecompress=Pt;var Jt=function(t,r,e,i){for(var o in t){var s=t[o],a=r+o,u=i;Array.isArray(s)&&(u=J(i,s[1]),s=s[0]),ArrayBuffer.isView(s)?e[a]=[s,u]:(e[a+="/"]=[new n(0),u],Jt(s,a,e,i))}},Kt="undefined"!=typeof TextEncoder&&new TextEncoder,Qt="undefined"!=typeof TextDecoder&&new TextDecoder,Rt=0;try{Qt.decode(B,{stream:!0}),Rt=1}catch(t){}var Wt=function(t){for(var n="",r=0;;){var e=t[r++],i=(e>127)+(e>223)+(e>239);if(r+i>t.length)return{s:n,r:C(t,r-1)};i?3==i?(e=((15&e)<<18|(63&t[r++])<<12|(63&t[r++])<<6|63&t[r++])-65536,n+=String.fromCharCode(55296|e>>10,56320|1023&e)):n+=String.fromCharCode(1&i?(31&e)<<6|63&t[r++]:(15&e)<<12|(63&t[r++])<<6|63&t[r++]):n+=String.fromCharCode(e)}},Xt=function(){function t(t){this.ondata=t,Rt?this.t=new TextDecoder:this.p=B}return t.prototype.push=function(t,r){if(this.ondata||I(5),r=!!r,this.t)return this.ondata(this.t.decode(t,{stream:!0}),r),void(r&&(this.t.decode().length&&I(8),this.t=null));this.p||I(4);var e=new n(this.p.length+t.length);e.set(this.p),e.set(t,this.p.length);var i=Wt(e),o=i.s,s=i.r;r?(s.length&&I(8),this.p=null):this.p=s,this.ondata(o,r)},t}();_e.DecodeUTF8=Xt;var _t=function(){function t(t){this.ondata=t,this.p=""}return t.prototype.push=function(t,n){if(this.ondata||I(5),this.d&&I(4),(t=this.p+t)&&!n){var r=t.length-(55296==(64512&t.charCodeAt(t.length-1)));this.p=t.slice(r),t=t.slice(0,r)}this.ondata(tn(t),this.d=n||!1)},t}();function tn(t,r){if(r){for(var e=new n(t.length),i=0;i<t.length;++i)e[i]=t.charCodeAt(i);return e}if(Kt)return Kt.encode(t);var o=t.length,s=new n(t.length+(t.length>>1)),a=0,u=function(t){s[a++]=t};for(i=0;i<o;++i){if(a+5>s.length){var h=new n(a+8+(o-i<<1));h.set(s),s=h}var f=t.charCodeAt(i);f<128||r?u(f):f<2048?(u(192|f>>6),u(128|63&f)):f>55295&&f<57344?(u(240|(f=65536+((1023&f)<<10)|1023&t.charCodeAt(++i))>>18),u(128|f>>12&63),u(128|f>>6&63),u(128|63&f)):(u(224|f>>12),u(128|f>>6&63),u(128|63&f))}return C(s,0,a)}function nn(t,n){if(n){for(var r="",e=0;e<t.length;e+=16384)r+=String.fromCharCode.apply(null,t.subarray(e,e+16384));return r}if(Qt)return Qt.decode(t);var i=Wt(t),o=i.s;return(r=i.r).length&&I(8),o}_e.EncodeUTF8=_t;var rn=function(t){return 1==t?3:t<6?2:9==t?1:0},en=function(t,n){return n+30+at(t,n+26)+at(t,n+28)},on=function(t,n,r){return n?nn(t):r?r(t):nn(t,!0)},sn=function(t){return new Date(1980+(t>>25),(t>>21&15)-1,t>>16&31,t>>11&31,t>>5&63,(31&t)<<1)},an=function(t,n,r){var e=at(t,n+28),i=at(t,n+30),o=on(t.subarray(n+46,n+46+e),2048&at(t,n+8),r),s=n+46+e,a=un(t,s,i,ut(t,n+20),ut(t,n+24),ut(t,n+42)),u=a[0],h=a[1],f=a[2];return[at(t,n+10),sn(ut(t,n+12)),u,h,o,s+i+at(t,n+32),ut(t,n+38),f]},un=function(t,n,r,e,i,o){var s=4294967295==e,a=4294967295==i,u=4294967295==o,h=n+r;if(s+a+u)for(;n+4<h;n+=4+at(t,n+2))if(1==at(t,n))return[s?ht(t,n+4+8*a):e,a?ht(t,n+4):i,u?ht(t,n+4+8*(a+s)):o,1];return[e,i,o,0]},hn=function(t){var n=0;if(t)for(var r in t)n+=t[r].length+4;return n>65535&&I(9),n},fn=function(t,n,r){return Math.max(t,n,r)>4294967295?r<0?20:28:0},cn=function(t,r,e,i,o,s,a,u){var h=i.length,f=u&&u.length,c=e.extra,l=e.size;c&&c[1]&&I(9),ft(t,r,a>=0?33639248:67324752),r+=4,a>=0&&(t[r++]=20,t[r++]=e.os),t[r]=20,r+=2,t[r++]=e.flag<<1|(s<0&&8),t[r++]=o&&8,t[r++]=e.compression,t[r++]=e.compression>>8;var p=new Date(null==e.mtime?Date.now():e.mtime),v=p.getFullYear()-1980;if((v<0||v>119)&&I(10),ft(t,r,v<<25|p.getMonth()+1<<21|p.getDate()<<16|p.getHours()<<11|p.getMinutes()<<5|p.getSeconds()>>1),r+=4,s>=0){var d=fn(l,s,a);if(d){var g=new n(d-4);c=J(c||{},{1:g}),ct(g,0,l),ct(g,8,s),a>=0&&(ct(g,16,a),a=4294967295),l=s=4294967295}ft(t,r,e.crc),ft(t,r+4,s),ft(t,r+8,l)}for(var y in ft(t,r+12,h),ft(t,r+14,hn(c)),r+=16,a>=0&&(ft(t,r,f),ft(t,r+6,e.attrs),ft(t,r+10,a),r+=14),t.set(i,r),r+=h,c){var m=c[y],b=m.length;ft(t,r,+y),ft(t,r+2,b),t.set(m,r+4),r+=4+b}return f&&(t.set(u,r),r+=f),r},ln=function(t,n){return t>65535||n>4294967295?98:22},pn=function(t,n,r,e,i,o){(e>65535||o>4294967295)&&(ft(t,n,101075792),t[n+4]=44,t[n+12]=t[n+14]=45,ct(t,n+24,e),ct(t,n+32,e),ct(t,n+40,i),ct(t,n+48,o),ft(t,n+56,117853008),ct(t,n+64,n+r),t[n+72]=1,e=65535,i=o=4294967295,n+=76),ft(t,n,101010256),ft(t,n+8,e),ft(t,n+10,e),ft(t,n+12,i),ft(t,n+16,o)},vn=function(){function t(t){this.filename=t,this.c=P(),this.size=0,this.compression=0}return t.prototype.process=function(t,n){this.ondata(null,t,n)},t.prototype.push=function(t,n){this.ondata||I(5),this.c.p(t),this.size+=t.length,n&&(this.crc=this.c.d()),this.process(t,n||!1)},t}();_e.ZipPassThrough=vn;var dn=function(){function t(t,n){var r=this;n||(n={}),vn.call(this,t),this.d=new bt(n,function(t,n){r.ondata(null,t,n)}),this.compression=8,this.flag=rn(n.level)}return t.prototype.process=function(t,n){try{this.d.push(t,n)}catch(t){this.ondata(t,null,null)}},t.prototype.push=function(t,n){vn.prototype.push.call(this,t,n)},t}();_e.ZipDeflate=dn;var gn=function(){function t(t,n){var r=this;n||(n={}),vn.call(this,t),this.d=new wt(n,function(t,n,e){r.ondata(t,n,e)}),this.compression=8,this.flag=rn(n.level),this.terminate=this.d.terminate}return t.prototype.process=function(t,n){this.d.push(t,n)},t.prototype.push=function(t,n){vn.prototype.push.call(this,t,n)},t}();_e.AsyncZipDeflate=gn;var yn=function(){function t(t){this.ondata=t,this.u=[],this.d=1}return t.prototype.add=function(t){var r=this;this.ondata||I(5);try{2&this.d&&I(4+8*(1&this.d));var e=tn(t.filename),i=e.length,o=t.comment,s=o&&tn(o),a=s?s.length:0,u=i!=t.filename.length||s&&o.length!=a,h=i+hn(t.extra)+30;i>65535&&I(11),a>65535&&I(15);var f=new n(h);cn(f,0,t,e,u,-1,-1);var c=[f],l=function(){for(var t=0,n=c;t<n.length;t++)r.ondata(null,n[t],!1);c=[]},p=this.d;this.d=0;var v=this.u.length,d=J(t,{f:e,u:u,o:s,t:function(){t.terminate&&t.terminate()},r:function(){if(l(),p){var t=r.u[v+1];t?Mn(t.r):r.d=1}p=1}}),g=0;t.ondata=function(e,i,o){if(e)r.ondata(e,i,o),r.terminate();else if(g+=i.length,c.push(i),o){var s=Math.max(g,t.size)>4294967295,a=new n(s?24:16);ft(a,0,134695760),ft(a,4,t.crc),ct(a,8,g),ct(a,s?16:12,t.size),c.push(a),d.c=g,d.b=h+g+a.length,d.crc=t.crc,d.size=t.size,p&&d.r(),p=1}else p&&l()},this.u.push(d)}catch(t){this.ondata(t,null,null)}},t.prototype.end=function(){var t=this;2&this.d?this.ondata(I(4+8*(1&this.d),0,1),null,null):(this.d?this.e():this.u.push({r:function(){1&t.d&&(t.u.splice(-1,1),t.e())},t:function(){}}),this.d=3)},t.prototype.e=function(){for(var t=0,r=0,e=0,i=0,o=0,s=this.u;o<s.length;o++)e+=46+(f=s[o]).f.length+hn(f.extra)+fn(f.size,f.c,i)+(f.o?f.o.length:0),i+=f.b;for(var a=new n(e+ln(this.u.length,i)),u=0,h=this.u;u<h.length;u++){var f;t=cn(a,t,f=h[u],f.f,f.u,f.c,r,f.o),r+=f.b}pn(a,t,i,this.u.length,e,r),this.ondata(null,a,!0),this.d=2},t.prototype.terminate=function(){for(var t=0,n=this.u;t<n.length;t++)n[t].t();this.d=2},t}();function mn(t,r,e){e||(e=r,r={}),"function"!=typeof e&&I(7);var i=Object.create(null);Jt(t,"",i,r);var o=Object.keys(i),s=o.length,a=0,u=0,h=s,f=Array(s),c=[],l=function(){for(var t=0;t<c.length;++t)c[t]()},p=function(t,n){Mn(function(){e(t,n)})};Mn(function(){p=e});var v=function(){for(var t=new n(u+ln(h,a)),r=a,e=u-a,i=0;i<h;++i){var o=f[i];try{t.set(o.c,cn(t,o.o,o,o.f,o.u,o.c.length,-1)),a=cn(t,a,o,o.f,o.u,o.c.length,o.o,o.m)}catch(t){return p(t,null)}}pn(t,a,0,f.length,e,r),p(null,t)};s||v();for(var d,g=function(t){var n=o[t],r=i[n],e=r[0],g=r[1],y=P(),m=e.length;y.p(e);var b,w=tn(n),x=w.length,z=g.comment,k=z&&tn(z),M=k?k.length:0,S=0==g.level?0:8,A=function(r,e){if(r)t=h,l(),p(r,null);else{var i=e.length;f[t]=J(g,{size:m,crc:y.d(),c:e,f:w,m:k,u:x!=n.length||k&&z.length!=M,o:a,compression:S});var o=30+x+b+fn(m,i,-1)+i;u+=o+46+x+b+fn(m,i,a)+M,a+=o,--s||v()}};try{b=hn(g.extra),x>65535&&I(11),M>65535&&I(15),S?m<16e4?Mn(function(){try{A(null,zt(e,g))}catch(t){A(t,null)}}):c.push(xt(e,g,A)):A(null,e)}catch(t){A(t,null)}d=t},y=0;y<h;++y)g(y),y=d;return l}function bn(t,r){r||(r={});var e=Object.create(null),i=[];Jt(t,"",e,r);var o=0,s=0;for(var a in e){var u=e[a],h=u[0],f=u[1],c=0==f.level?0:8,l=(S=tn(a)).length,p=f.comment,v=p&&tn(p),d=v?v.length:0,g=hn(f.extra);l>65535&&I(11),d>65535&&I(15);var y=c?zt(h,f):h,m=y.length,b=P();b.p(h),i.push(J(f,{size:h.length,crc:b.d(),c:y,f:S,m:v,u:l!=a.length||v&&p.length!=d,o:o,compression:c}));var w=30+l+g+fn(h.length,m,-1)+m;s+=w+46+l+g+fn(h.length,m,o)+d,o+=w}for(var x=new n(s+ln(i.length,o)),z=o,k=s-o,M=0;M<i.length;++M){var S;x.set((S=i[M]).c,cn(x,S.o,S,S.f,S.u,S.c.length,-1)),o=cn(x,o,S,S.f,S.u,S.c.length,S.o,S.m)}return pn(x,o,0,i.length,k,z),x}_e.Zip=yn;var wn=function(){function t(){}return t.prototype.push=function(t,n){this.ondata(null,t,n)},t.compression=0,t}();_e.UnzipPassThrough=wn;var xn=function(){function t(){var t=this;this.i=new kt(function(n,r){t.ondata(null,n,r)})}return t.prototype.push=function(t,n){try{this.i.push(t,n)}catch(t){this.ondata(t,null,null)}},t.compression=8,t}();_e.UnzipInflate=xn;var zn=function(){function t(t,n){var r=this;n<32e4?this.i=new kt(function(t,n){r.ondata(null,t,n)}):(this.i=new Mt(function(t,n,e){r.ondata(t,n,e)}),this.terminate=this.i.terminate)}return t.prototype.push=function(t,n){this.i.terminate&&(t=C(t,0));try{this.i.push(t,n)}catch(t){this.ondata(t,null,null)}},t.compression=8,t}();_e.AsyncUnzipInflate=zn;var kn=function(){function t(t){this.onfile=t,this.k=[[]],this.o={0:wn},this.c=0,this.p=B}return t.prototype.push=function(t,r){var e=this;for(this.onfile||I(5),this.p||I(4);;)if(this.c>0){var i=Math.min(this.c,t.length),o=t.subarray(0,i);if(this.c-=i,this.d?this.d.push(o,!this.c):this.k[0].push(o),!(t=t.subarray(i)).length)break}else{var s=0,a=0,u=void 0,h=void 0;this.p.length?t.length?((h=new n(this.p.length+t.length)).set(this.p),h.set(t,this.p.length)):h=this.p:h=t;for(var f=h.length,c=this.c,l=c&&this.d,p=function(){var t=ut(h,a);if(67324752==t){s=1,u=a,v.d=null,v.c=0;var n=at(h,a+6),r=at(h,a+8),i=2048&n,o=8&n,l=at(h,a+26),p=at(h,a+28);if(f>a+30+l+p){var d=[];v.k[1]=v.k[0],v.k[0]=d,s=2;var g,y=sn(ut(h,a+10)),m=ut(h,a+18),b=ut(h,a+22),w=on(h.subarray(a+30,a+=30+l),i,v.filenameDecoder),x=un(h,a,p,m,b,0),z=x[0],k=x[1];o&&(z=-1-x[3]),a+=p,v.c=z;var M={name:w,compression:r,mtime:y,start:function(){if(M.ondata||I(5),z){var t=e.o[r];t||M.ondata(I(14,"unknown compression type "+r,1),null,null),(g=z<0?new t(w):new t(w,z,k)).ondata=function(t,n,r){M.ondata(t,n,r)};for(var n=0,i=d;n<i.length;n++)g.push(i[n],!1);e.k[0]==d&&e.c?e.d=g:g.push(B,!0)}else M.ondata(null,B,!0)},terminate:function(){g&&g.terminate&&g.terminate()}};z>=0&&(M.size=z,M.originalSize=k),v.onfile(M)}return"break"}if(c){if(134695760==t)return u=a+=12+(-2==c&&8),s=3,v.c=0,"break";if(33639248==t)return u=a,s=3,v.c=0,"break"}},v=this;a<f-4&&"break"!==p();++a);if(this.p=B,c<0){var d=h.subarray(0,s?u-12-(-2==c&&8)-(134695760==ut(h,u-16)&&4):a);l?l.push(d,!!s):this.k[+(2==s)].push(d)}if(t=h.subarray(a),s<2){this.p=t;break}}r&&(this.c&&I(13),this.p=null)},t.prototype.register=function(t){this.o[t.compression]=t},t}();_e.Unzip=kn;var Mn="function"==typeof queueMicrotask?queueMicrotask:"function"==typeof setTimeout?setTimeout:function(t){t()};function Sn(t,r,e){e||(e=r,r={}),"function"!=typeof e&&I(7);var i=[],o=function(){for(var t=0;t<i.length;++t)i[t]()},s=Object.create(null),a=function(t,n){Mn(function(){e(t,n)})};Mn(function(){a=e});for(var u=t.length,h=u-22;101010256!=ut(t,h);--h)if(h<0||u-h>65558)return a(I(13,0,1),null),o;var f=at(t,h+8),c=ut(t,h+16);if(117853008==ut(t,h-20)){var l=ht(t,h-12);101075792==ut(t,l)&&(f=ut(t,l+32),c=ht(t,l+48))}if(f)for(var p,v=f,d=r&&r.filter,g=r&&r.filenameDecoder,y=function(r){var e,h=function(t,n){t?(r=v,o(),a(t,null)):(n&&(s[e]=n),--f||a(null,s))};try{var l=an(t,c,g),y=l[0],m=l[1],b=l[2],w=l[3],x=l[4],z=l[5],k=l[6],M=en(t,l[7]);e=x,((c=z)>u||M+b>u||8==y&&w>1032*b)&&I(13),!d||d({name:e,compression:y,mtime:m,attrs:k,size:b,originalSize:w})?y?8==y?w<524288||b>.8*w?Mn(function(){try{h(null,At(t.subarray(M,M+b),{out:new n(w)}))}catch(t){h(t,null)}}):i.push(St(C(t,M,M+b),{size:w,consume:!0},h)):I(14,"unknown compression type "+y):h(null,C(t,M,M+b)):h(null,null)}catch(t){h(t,null)}p=r},m=0;m<v;++m)y(m),m=p;else a(null,s);return o}function An(t,r){for(var e=Object.create(null),i=t.length,o=i-22;101010256!=ut(t,o);--o)(o<0||i-o>65558)&&I(13);var s=at(t,o+8),a=ut(t,o+16);if(117853008==ut(t,o-20)){var u=ht(t,o-12);101075792==ut(t,u)&&(s=ut(t,u+32),a=ht(t,u+48))}if(!s)return e;for(var h=r&&r.filter,f=r&&r.filenameDecoder,c=0;c<s;++c){var l=an(t,a,f),p=l[0],v=l[1],d=l[2],g=l[3],y=l[4],m=l[5],b=l[6],w=en(t,l[7]);((a=m)>i||w+d>i||8==p&&g>1032*d)&&I(13),h&&!h({name:y,compression:p,mtime:v,attrs:b,size:d,originalSize:g})||(p?8==p?e[y]=At(t.subarray(w,w+d),{out:new n(g)}):I(14,"unknown compression type "+p):e[y]=C(t,w,w+d))}return e}return _e});
+</script>
+<script data-part="lib">/*! js-md5 0.11.0 - https://github.com/emn178/js-md5 (MIT) */
+/**
+ * [js-md5]{@link https://github.com/emn178/js-md5}
+ *
+ * @namespace md5
+ * @version 0.11.0
+ * @author Chen, Yi-Cyuan [emn178@gmail.com]
+ * @copyright Chen, Yi-Cyuan 2014-2026
+ * @license MIT
+ */
+!function(){var t="input is invalid type",r="object"==typeof window,e=r?window:{};e.JS_MD5_NO_WINDOW&&(r=!1);var i="undefined"!=typeof WorkerGlobalScope&&"undefined"!=typeof self&&self instanceof WorkerGlobalScope,s=!e.JS_MD5_NO_NODE_JS&&!r&&"object"==typeof process&&process.versions&&process.versions.node;s?e=global:i&&(e=self);var h=!e.JS_MD5_NO_COMMON_JS&&"object"==typeof module&&module.exports,n="function"==typeof define&&define.amd,o=!e.JS_MD5_NO_ARRAY_BUFFER&&"undefined"!=typeof ArrayBuffer,a="0123456789abcdef".split(""),f=[128,32768,8388608,-2147483648],u=[0,8,16,24],y=["hex","array","digest","arrayBuffer"];y.push("buffer"),y.push("base64");var c,p="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".split(""),d=[];if(o){var l=new ArrayBuffer(68);c=new Uint8Array(l),d=new Uint32Array(l)}var b=Array.isArray;!e.JS_MD5_NO_NODE_JS&&b||(b=function(t){return"[object Array]"===Object.prototype.toString.call(t)});var v=o?ArrayBuffer.isView:null;!o||!e.JS_MD5_NO_ARRAY_BUFFER_IS_VIEW&&v||(v=function(t){return"object"==typeof t&&t.buffer&&t.buffer.constructor===ArrayBuffer});var w=function(r){var e=typeof r;if("string"===e)return[r,!0];if("object"!==e||null===r)throw new Error(t);if(o&&r.constructor===ArrayBuffer)return[new Uint8Array(r),!1];if(b(r))return[r,!1];if(!o||!v(r))throw new Error(t);return[new Uint8Array(r.buffer,r.byteOffset,r.byteLength),!1]},A=function(t){return function(r){return new g(!0).update(r)[t]()}},_=function(r){var i=require("crypto"),s=require("buffer").Buffer,h=s.from;!e.JS_MD5_NO_BUFFER_FROM&&h||(h=function(t){return new s(t)});return function(e){if("string"==typeof e)return i.createHash("md5").update(e,"utf8").digest("hex");if(null==e)throw new Error(t);return e.constructor===ArrayBuffer?e=new Uint8Array(e):o&&v(e)&&e.constructor!==s&&(e=new Uint8Array(e.buffer,e.byteOffset,e.byteLength)),b(e)||v(e)||e.constructor===s?i.createHash("md5").update(h(e)).digest("hex"):r(e)}},B=function(t){return function(r,e){return new O(r,!0).update(e)[t]()}};function g(t){if(t)d[0]=d[16]=d[1]=d[2]=d[3]=d[4]=d[5]=d[6]=d[7]=d[8]=d[9]=d[10]=d[11]=d[12]=d[13]=d[14]=d[15]=0,this.blocks=d,this.buffer8=c;else if(o){var r=new ArrayBuffer(68);this.buffer8=new Uint8Array(r),this.blocks=new Uint32Array(r)}else this.blocks=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];this.h0=this.h1=this.h2=this.h3=this.start=this.bytes=this.hBytes=0,this.finalized=this.hashed=!1,this.first=!0}function O(t,r){var e,i=w(t);if(t=i[0],i[1]){var s,h,n=[],o=t.length,a=0;for(e=0;e<o;++e)(s=t.charCodeAt(e))<128?n[a++]=s:s<2048?(n[a++]=192|s>>>6,n[a++]=128|63&s):s<55296||s>=57344?(n[a++]=224|s>>>12,n[a++]=128|s>>>6&63,n[a++]=128|63&s):s<56320&&(h=t.charCodeAt(e+1))>=56320&&h<57344?(++e,s=65536+((1023&s)<<10|1023&h),n[a++]=240|s>>>18,n[a++]=128|s>>>12&63,n[a++]=128|s>>>6&63,n[a++]=128|63&s):(n[a++]=239,n[a++]=191,n[a++]=189);t=n}t.length>64&&(t=new g(!0).update(t).array());var f=[],u=[];for(e=0;e<64;++e){var y=t[e]||0;f[e]=92^y,u[e]=54^y}g.call(this,r),this.update(u),this.oKeyPad=f,this.inner=!0,this.sharedMemory=r}g.prototype.update=function(t){if(this.finalized)throw new Error("finalize already called");var r=w(t);t=r[0];for(var e,i,s,h=r[1],n=0,a=t.length,f=this.blocks,y=this.buffer8;n<a;){if(this.hashed&&(this.hashed=!1,f[0]=f[16],f[16]=f[1]=f[2]=f[3]=f[4]=f[5]=f[6]=f[7]=f[8]=f[9]=f[10]=f[11]=f[12]=f[13]=f[14]=f[15]=0),h)if(o)for(s=this.start;n<a&&s<64;++n)(e=t.charCodeAt(n))<128?y[s++]=e:e<2048?(y[s++]=192|e>>>6,y[s++]=128|63&e):e<55296||e>=57344?(y[s++]=224|e>>>12,y[s++]=128|e>>>6&63,y[s++]=128|63&e):e<56320&&(i=t.charCodeAt(n+1))>=56320&&i<57344?(++n,e=65536+((1023&e)<<10|1023&i),y[s++]=240|e>>>18,y[s++]=128|e>>>12&63,y[s++]=128|e>>>6&63,y[s++]=128|63&e):(y[s++]=239,y[s++]=191,y[s++]=189);else for(s=this.start;n<a&&s<64;++n)(e=t.charCodeAt(n))<128?f[s>>>2]|=e<<u[3&s++]:e<2048?(f[s>>>2]|=(192|e>>>6)<<u[3&s++],f[s>>>2]|=(128|63&e)<<u[3&s++]):e<55296||e>=57344?(f[s>>>2]|=(224|e>>>12)<<u[3&s++],f[s>>>2]|=(128|e>>>6&63)<<u[3&s++],f[s>>>2]|=(128|63&e)<<u[3&s++]):e<56320&&(i=t.charCodeAt(n+1))>=56320&&i<57344?(++n,e=65536+((1023&e)<<10|1023&i),f[s>>>2]|=(240|e>>>18)<<u[3&s++],f[s>>>2]|=(128|e>>>12&63)<<u[3&s++],f[s>>>2]|=(128|e>>>6&63)<<u[3&s++],f[s>>>2]|=(128|63&e)<<u[3&s++]):(f[s>>>2]|=239<<u[3&s++],f[s>>>2]|=191<<u[3&s++],f[s>>>2]|=189<<u[3&s++]);else if(o)for(s=this.start;n<a&&s<64;++n)y[s++]=t[n];else for(s=this.start;n<a&&s<64;++n)f[s>>>2]|=t[n]<<u[3&s++];this.lastByteIndex=s,this.bytes+=s-this.start,s>=64?(this.start=s-64,this.hash(),this.hashed=!0):this.start=s}return this.bytes>4294967295&&(this.hBytes+=this.bytes/4294967296|0,this.bytes=this.bytes%4294967296),this},g.prototype.finalize=function(){if(!this.finalized){this.finalized=!0;var t=this.blocks,r=this.lastByteIndex;t[r>>>2]|=f[3&r],r>=56&&(this.hashed||this.hash(),t[0]=t[16],t[16]=t[1]=t[2]=t[3]=t[4]=t[5]=t[6]=t[7]=t[8]=t[9]=t[10]=t[11]=t[12]=t[13]=t[14]=t[15]=0),t[14]=this.bytes<<3,t[15]=this.hBytes<<3|this.bytes>>>29,this.hash()}},g.prototype.hash=function(){var t,r,e,i,s,h,n=this.blocks;this.first?r=((r=((t=((t=n[0]-680876937)<<7|t>>>25)-271733879|0)^(e=((e=(-271733879^(i=((i=(-1732584194^2004318071&t)+n[1]-117830708)<<12|i>>>20)+t|0)&(-271733879^t))+n[2]-1126478375)<<17|e>>>15)+i|0)&(i^t))+n[3]-1316259209)<<22|r>>>10)+e|0:(t=this.h0,r=this.h1,e=this.h2,r=((r+=((t=((t+=((i=this.h3)^r&(e^i))+n[0]-680876936)<<7|t>>>25)+r|0)^(e=((e+=(r^(i=((i+=(e^t&(r^e))+n[1]-389564586)<<12|i>>>20)+t|0)&(t^r))+n[2]+606105819)<<17|e>>>15)+i|0)&(i^t))+n[3]-1044525330)<<22|r>>>10)+e|0),r=((r+=((t=((t+=(i^r&(e^i))+n[4]-176418897)<<7|t>>>25)+r|0)^(e=((e+=(r^(i=((i+=(e^t&(r^e))+n[5]+1200080426)<<12|i>>>20)+t|0)&(t^r))+n[6]-1473231341)<<17|e>>>15)+i|0)&(i^t))+n[7]-45705983)<<22|r>>>10)+e|0,r=((r+=((t=((t+=(i^r&(e^i))+n[8]+1770035416)<<7|t>>>25)+r|0)^(e=((e+=(r^(i=((i+=(e^t&(r^e))+n[9]-1958414417)<<12|i>>>20)+t|0)&(t^r))+n[10]-42063)<<17|e>>>15)+i|0)&(i^t))+n[11]-1990404162)<<22|r>>>10)+e|0,r=((r+=((t=((t+=(i^r&(e^i))+n[12]+1804603682)<<7|t>>>25)+r|0)^(e=((e+=(r^(i=((i+=(e^t&(r^e))+n[13]-40341101)<<12|i>>>20)+t|0)&(t^r))+n[14]-1502002290)<<17|e>>>15)+i|0)&(i^t))+n[15]+1236535329)<<22|r>>>10)+e|0,r=((r+=((i=((i+=(r^e&((t=((t+=(e^i&(r^e))+n[1]-165796510)<<5|t>>>27)+r|0)^r))+n[6]-1069501632)<<9|i>>>23)+t|0)^t&((e=((e+=(t^r&(i^t))+n[11]+643717713)<<14|e>>>18)+i|0)^i))+n[0]-373897302)<<20|r>>>12)+e|0,r=((r+=((i=((i+=(r^e&((t=((t+=(e^i&(r^e))+n[5]-701558691)<<5|t>>>27)+r|0)^r))+n[10]+38016083)<<9|i>>>23)+t|0)^t&((e=((e+=(t^r&(i^t))+n[15]-660478335)<<14|e>>>18)+i|0)^i))+n[4]-405537848)<<20|r>>>12)+e|0,r=((r+=((i=((i+=(r^e&((t=((t+=(e^i&(r^e))+n[9]+568446438)<<5|t>>>27)+r|0)^r))+n[14]-1019803690)<<9|i>>>23)+t|0)^t&((e=((e+=(t^r&(i^t))+n[3]-187363961)<<14|e>>>18)+i|0)^i))+n[8]+1163531501)<<20|r>>>12)+e|0,r=((r+=((i=((i+=(r^e&((t=((t+=(e^i&(r^e))+n[13]-1444681467)<<5|t>>>27)+r|0)^r))+n[2]-51403784)<<9|i>>>23)+t|0)^t&((e=((e+=(t^r&(i^t))+n[7]+1735328473)<<14|e>>>18)+i|0)^i))+n[12]-1926607734)<<20|r>>>12)+e|0,r=((r+=((h=(i=((i+=((s=r^e)^(t=((t+=(s^i)+n[5]-378558)<<4|t>>>28)+r|0))+n[8]-2022574463)<<11|i>>>21)+t|0)^t)^(e=((e+=(h^r)+n[11]+1839030562)<<16|e>>>16)+i|0))+n[14]-35309556)<<23|r>>>9)+e|0,r=((r+=((h=(i=((i+=((s=r^e)^(t=((t+=(s^i)+n[1]-1530992060)<<4|t>>>28)+r|0))+n[4]+1272893353)<<11|i>>>21)+t|0)^t)^(e=((e+=(h^r)+n[7]-155497632)<<16|e>>>16)+i|0))+n[10]-1094730640)<<23|r>>>9)+e|0,r=((r+=((h=(i=((i+=((s=r^e)^(t=((t+=(s^i)+n[13]+681279174)<<4|t>>>28)+r|0))+n[0]-358537222)<<11|i>>>21)+t|0)^t)^(e=((e+=(h^r)+n[3]-722521979)<<16|e>>>16)+i|0))+n[6]+76029189)<<23|r>>>9)+e|0,r=((r+=((h=(i=((i+=((s=r^e)^(t=((t+=(s^i)+n[9]-640364487)<<4|t>>>28)+r|0))+n[12]-421815835)<<11|i>>>21)+t|0)^t)^(e=((e+=(h^r)+n[15]+530742520)<<16|e>>>16)+i|0))+n[2]-995338651)<<23|r>>>9)+e|0,r=((r+=((i=((i+=(r^((t=((t+=(e^(r|~i))+n[0]-198630844)<<6|t>>>26)+r|0)|~e))+n[7]+1126891415)<<10|i>>>22)+t|0)^((e=((e+=(t^(i|~r))+n[14]-1416354905)<<15|e>>>17)+i|0)|~t))+n[5]-57434055)<<21|r>>>11)+e|0,r=((r+=((i=((i+=(r^((t=((t+=(e^(r|~i))+n[12]+1700485571)<<6|t>>>26)+r|0)|~e))+n[3]-1894986606)<<10|i>>>22)+t|0)^((e=((e+=(t^(i|~r))+n[10]-1051523)<<15|e>>>17)+i|0)|~t))+n[1]-2054922799)<<21|r>>>11)+e|0,r=((r+=((i=((i+=(r^((t=((t+=(e^(r|~i))+n[8]+1873313359)<<6|t>>>26)+r|0)|~e))+n[15]-30611744)<<10|i>>>22)+t|0)^((e=((e+=(t^(i|~r))+n[6]-1560198380)<<15|e>>>17)+i|0)|~t))+n[13]+1309151649)<<21|r>>>11)+e|0,r=((r+=((i=((i+=(r^((t=((t+=(e^(r|~i))+n[4]-145523070)<<6|t>>>26)+r|0)|~e))+n[11]-1120210379)<<10|i>>>22)+t|0)^((e=((e+=(t^(i|~r))+n[2]+718787259)<<15|e>>>17)+i|0)|~t))+n[9]-343485551)<<21|r>>>11)+e|0,this.first?(this.h0=t+1732584193|0,this.h1=r-271733879|0,this.h2=e-1732584194|0,this.h3=i+271733878|0,this.first=!1):(this.h0=this.h0+t|0,this.h1=this.h1+r|0,this.h2=this.h2+e|0,this.h3=this.h3+i|0)},g.prototype.hex=function(){this.finalize();var t=this.h0,r=this.h1,e=this.h2,i=this.h3;return a[t>>>4&15]+a[15&t]+a[t>>>12&15]+a[t>>>8&15]+a[t>>>20&15]+a[t>>>16&15]+a[t>>>28&15]+a[t>>>24&15]+a[r>>>4&15]+a[15&r]+a[r>>>12&15]+a[r>>>8&15]+a[r>>>20&15]+a[r>>>16&15]+a[r>>>28&15]+a[r>>>24&15]+a[e>>>4&15]+a[15&e]+a[e>>>12&15]+a[e>>>8&15]+a[e>>>20&15]+a[e>>>16&15]+a[e>>>28&15]+a[e>>>24&15]+a[i>>>4&15]+a[15&i]+a[i>>>12&15]+a[i>>>8&15]+a[i>>>20&15]+a[i>>>16&15]+a[i>>>28&15]+a[i>>>24&15]},g.prototype.toString=g.prototype.hex,g.prototype.digest=function(){this.finalize();var t=this.h0,r=this.h1,e=this.h2,i=this.h3;return[255&t,t>>>8&255,t>>>16&255,t>>>24&255,255&r,r>>>8&255,r>>>16&255,r>>>24&255,255&e,e>>>8&255,e>>>16&255,e>>>24&255,255&i,i>>>8&255,i>>>16&255,i>>>24&255]},g.prototype.array=g.prototype.digest,g.prototype.arrayBuffer=function(){this.finalize();var t=new ArrayBuffer(16),r=new Uint32Array(t);return r[0]=this.h0,r[1]=this.h1,r[2]=this.h2,r[3]=this.h3,t},g.prototype.buffer=g.prototype.arrayBuffer,g.prototype.base64=function(){for(var t,r,e,i="",s=this.array(),h=0;h<15;)t=s[h++],r=s[h++],e=s[h++],i+=p[t>>>2]+p[63&(t<<4|r>>>4)]+p[63&(r<<2|e>>>6)]+p[63&e];return t=s[h],i+=p[t>>>2]+p[t<<4&63]+"=="},O.prototype=new g,O.prototype.finalize=function(){if(g.prototype.finalize.call(this),this.inner){this.inner=!1;var t=this.array();g.call(this,this.sharedMemory),this.update(this.oKeyPad),this.update(t),g.prototype.finalize.call(this)}};var S=function(){var t=A("hex");s&&(t=_(t)),t.create=function(){return new g},t.update=function(r){return t.create().update(r)};for(var r=0;r<y.length;++r){var e=y[r];t[e]=A(e)}return t}();S.md5=S,S.md5.hmac=function(){var t=B("hex");t.create=function(t){return new O(t)},t.update=function(r,e){return t.create(r).update(e)};for(var r=0;r<y.length;++r){var e=y[r];t[e]=B(e)}return t}(),h?module.exports=S:(e.md5=S,n&&define(function(){return S}))}();
+</script>
+<!-- 분석기 -->
+<script data-part="core">
+'use strict';
+// ============================================================
+// 1. 공통 파싱: .osr / .osu / .osz 읽기 (버전·모드와 무관)
+//    기준: osu! 위키 .osr 문서, ppy/osu LegacyScoreDecoder / LegacyBeatmapDecoder
+// ============================================================
+const Parse = (() => {
+  class UserError extends Error {}
+  const MODE_NAME = ['스탠다드', '태고', '캐치', '매니아'];
+  const FIRST_LAZER = 30000000;
+
+  // ---- 바이너리 읽기 ----
+  class Reader {
+    constructor(u8) { this.b = u8; this.v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); this.p = 0; }
+    get left() { return this.b.length - this.p; }
+    take(n) { if (n < 0 || this.left < n) throw new UserError('파일이 중간에 잘려 있어요. 다시 내려받거나 내보내 주세요.'); this.p += n; return this.p - n; }
+    u8() { return this.v.getUint8(this.take(1)); }
+    u16() { return this.v.getUint16(this.take(2), true); }
+    i32() { return this.v.getInt32(this.take(4), true); }
+    i64() { return this.v.getBigInt64(this.take(8), true); }
+    bytes(n) { const s = this.take(n); return this.b.subarray(s, s + n); }
+    str() {
+      const flag = this.u8();
+      if (flag === 0) return '';
+      if (flag !== 11) throw new UserError('리플레이(.osr) 파일이 아니거나 내용이 손상됐어요.');
+      let n = 0, shift = 0, c;
+      do { c = this.u8(); n += (c & 127) * 2 ** shift; shift += 7; } while (c & 128 && shift < 35);
+      return new TextDecoder().decode(this.bytes(n));
+    }
+  }
+
+  function unlzma(u8) {
+    if (u8.length < 14 || u8[0] >= 225) throw new Error('LZMA 헤더 오류');
+    const size = new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getBigInt64(5, true);
+    if (size > 200000000n) throw new Error('LZMA 크기 오류');
+    const out = LZMA.decompress(u8);
+    const text = typeof out === 'string' ? out : new TextDecoder().decode(Uint8Array.from(out, v => v & 255));
+    if (size >= 0n && size > 0n && !text.length) throw new Error('LZMA 해제 결과 없음');
+    return text;
+  }
+
+  // Windows ticks(0001-01-01부터 100ns) → Date. 자릿수가 커서 BigInt로 계산
+  function ticksToDate(ticks) {
+    if (ticks <= 0n) return null;
+    const d = new Date(Number((ticks - 621355968000000000n) / 10000n));
+    return isNaN(d) ? null : d;
+  }
+
+  // ---- 프레임: w|x|y|keys ----
+  function parseFrames(text) {
+    const raw = [];
+    let t = 0, seed = null;
+    for (const part of text.split(',')) {
+      const s = part.split('|');
+      if (s.length < 4) continue;
+      if (s[0] === '-12345') { seed = Number(s[3]); continue; }
+      const w = Math.round(Number(s[0])), x = Number(s[1]), y = Number(s[2]), k = parseInt(s[3], 10);
+      if (![w, x, y, k].every(Number.isFinite)) continue;
+      t += w;
+      raw.push({ t, x, y, k });
+    }
+    // stable이 맨 앞에 넣는 준비 프레임 정리 (LegacyScoreDecoder와 같은 순서)
+    if (raw.length >= 2 && raw[1].t < raw[0].t) { raw[1].t = raw[0].t; raw[0].t = 0; }
+    if (raw.length >= 3 && raw[0].t > raw[2].t) raw[0].t = raw[1].t = raw[2].t;
+    const isPad = f => f && f.x === 256 && f.y === -500;
+    if (raw.length >= 2 && isPad(raw[1])) raw.splice(1, 1);
+    if (raw.length >= 1 && isPad(raw[0])) raw.splice(0, 1);
+    // 시간이 거꾸로 가는 프레임은 건너뜀
+    const frames = [];
+    let last = -Infinity;
+    for (const f of raw) if (f.t >= last) { frames.push(f); last = f.t; }
+    return { frames, seed };
+  }
+
+  function parseLife(text) {
+    return text.split(',').map(p => p.split('|').map(Number)).filter(p => p.length === 2 && p.every(Number.isFinite)).map(([t, v]) => ({ t, v }));
+  }
+
+  function osr(u8) {
+    const r = new Reader(u8), o = { warnings: [] };
+    o.mode = r.u8();
+    o.version = r.i32();
+    if (o.mode > 3 || o.version < 20050000 || o.version > 40000000) throw new UserError('리플레이(.osr) 파일이 아니에요.');
+    o.detected = o.version >= FIRST_LAZER ? 'lazer' : 'stable';
+    o.mapMd5 = r.str().toLowerCase(); o.player = r.str(); o.replayMd5 = r.str();
+    o.n300 = r.u16(); o.n100 = r.u16(); o.n50 = r.u16(); o.nGeki = r.u16(); o.nKatu = r.u16(); o.nMiss = r.u16();
+    o.score = r.i32() >>> 0; o.maxCombo = r.u16(); o.perfect = r.u8() === 1; o.modBits = r.i32();
+    o.life = parseLife(r.str());
+    o.date = ticksToDate(r.i64());
+    o.frames = []; o.seed = null; o.info = null; o.onlineId = null;
+
+    // 여기부터는 잘려 있어도 헤더 통계는 보여 줄 수 있다
+    try {
+      const n = r.i32();
+      if (n > 0) {
+        const data = r.bytes(n);
+        try { Object.assign(o, parseFrames(unlzma(data))); }
+        catch (e) { o.warnings.push('입력 기록의 압축을 풀지 못했어요. 기본 통계만 표시할게요.'); }
+      }
+      if (!o.frames.length && !o.warnings.length) o.warnings.push('이 리플레이에는 입력 기록이 없어서 기본 통계만 표시할게요.');
+      if (o.version >= 20140721) o.onlineId = r.i64(); else if (o.version >= 20121008) o.onlineId = BigInt(r.i32());
+    } catch (e) {
+      if (!(e instanceof UserError)) throw e;
+      o.truncated = true;
+      o.warnings.push(o.frames.length ? '리플레이 파일의 뒷부분이 잘려 있어요. 남아 있는 앞부분만 읽었어요.' : '리플레이 파일이 중간에 잘려 있어요. 남아 있는 앞부분의 기본 통계만 표시할게요.');
+    }
+
+    // lazer: 끝에 붙은 LZMA JSON
+    if (o.version > FIRST_LAZER && !o.truncated) {
+      try {
+        const n = r.i32();
+        if (n > 0) o.info = JSON.parse(unlzma(r.bytes(n)));
+        if (o.info && (typeof o.info !== 'object' || !o.info.statistics)) o.info = null;
+      } catch (e) { o.info = null; }
+    }
+    return o;
+  }
+
+  // ---- .osu ----
+  const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  function osu(text) {
+    if (!/^\s*osu file format v\d+/.test(text)) throw new UserError('비트맵(.osu) 파일이 아니에요.');
+    const m = { format: +text.match(/osu file format v(\d+)/)[1], mode: 0, stackLeniency: 0.7, title: '', artist: '', version: '', creator: '', hp: 5, cs: 5, od: 5, ar: null, sm: 1.4, timing: [], objects: [] };
+    let section = '';
+    const pending = new Map(); // 같은 시각이면 초록선이 빨간선보다 우선
+    for (let line of text.split(/\r\n|\r|\n/)) {
+      line = line.trimEnd();
+      if (!line || line.startsWith('//')) continue;
+      const sec = line.match(/^\[(\w+)\]$/);
+      if (sec) { section = sec[1]; continue; }
+      if (section === 'TimingPoints') {
+        const s = line.split(','), t = num(s[0], NaN), beat = parseFloat(s[1]);
+        if (Number.isNaN(t)) continue;
+        const red = s.length < 7 || s[6].trim()[0] === '1';
+        if (red && Number.isFinite(beat)) m.timing.push({ t, beat: clamp(beat, 6, 60000) });
+        const sv = clamp(beat < 0 ? 100 / -beat : 1, 0.1, 10);
+        const old = pending.get(t);
+        if (!old || !red || old.red) pending.set(t, { t, sv, red });
+        continue;
+      }
+      if (section === 'HitObjects') { const h = hitObject(line, m.format); if (h) m.objects.push(h); continue; }
+      const i = line.indexOf(':');
+      if (i < 0) continue;
+      const key = line.slice(0, i).trim(), val = line.slice(i + 1).trim();
+      switch (key) {
+        case 'Mode': m.mode = parseInt(val, 10) || 0; break;
+        case 'StackLeniency': m.stackLeniency = num(val, 0.7); break;
+        case 'Title': m.title = m.title || val; break;
+        case 'TitleUnicode': m.title = val || m.title; break;
+        case 'Artist': m.artist = m.artist || val; break;
+        case 'ArtistUnicode': m.artist = val || m.artist; break;
+        case 'Version': m.version = val; break;
+        case 'Creator': m.creator = val; break;
+        case 'HPDrainRate': m.hp = num(val, 5); break;
+        case 'CircleSize': m.cs = num(val, 5); break;
+        case 'OverallDifficulty': m.od = num(val, 5); break;
+        case 'ApproachRate': m.ar = num(val, null); break;
+        case 'SliderMultiplier': m.sm = clamp(num(val, 1.4), 0.4, 3.6); break;
+      }
+    }
+    m.ar = clamp(m.ar ?? m.od, 0, 10);
+    m.od = clamp(m.od, 0, 10);
+    m.cs = m.mode === 3 ? clamp(m.cs, 1, 18) : clamp(m.cs, 0, 10);
+    m.timing.sort((a, b) => a.t - b.t);
+    m.sv = [...pending.values()].sort((a, b) => a.t - b.t);
+    m.objects.sort((a, b) => a.t - b.t); // sort는 안정 정렬이라 같은 시각의 순서 유지
+    if (!m.objects.length) throw new UserError('비트맵(.osu)에 노트가 없어요. 파일이 잘렸을 수 있어요.');
+    return m;
+  }
+
+  function hitObject(line, format) {
+    const s = line.split(',');
+    if (s.length < 4) return null;
+    const cut = format >= 128 ? v => v : Math.trunc;
+    const x = cut(clamp(num(s[0], 0), 0, 512)), y = cut(clamp(num(s[1], 0), 0, 512)), t = num(s[2], NaN), type = parseInt(s[3], 10);
+    if (Number.isNaN(t) || !Number.isFinite(type)) return null;
+    if (type & 1) return { kind: 'circle', x, y, t, end: t };
+    if (type & 2 && s.length > 6) return { kind: 'slider', x, y, t, end: t, path: s[5], slides: Math.max(1, parseInt(s[6], 10) || 1), length: Math.max(0, num(s[7], 0)) };
+    if (type & 8) return { kind: 'spinner', x: 256, y: 192, t, end: Math.max(t, num(s[5], t)) };
+    if (type & 128) return { kind: 'hold', x, y, t, end: Math.max(t, num((s[5] || '').split(':')[0], t)) };
+    return null;
+  }
+
+  // ---- .osz / .olz (ZIP) ----
+  function osz(u8) {
+    const files = [];
+    let broken = false;
+    try {
+      const all = fflate.unzipSync(u8, { filter: f => /\.osu$/i.test(f.name) });
+      for (const name in all) files.push({ name, data: all[name] });
+    } catch (e) {
+      // 목차가 없는(잘린) ZIP: 앞에서부터 읽을 수 있는 .osu만 건진다
+      broken = true;
+      try {
+        const z = new fflate.Unzip(f => {
+          if (!/\.osu$/i.test(f.name)) return;
+          const parts = [];
+          f.ondata = (err, chunk, final) => {
+            if (err) return;
+            parts.push(chunk);
+            if (final) {
+              const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+              let at = 0;
+              for (const p of parts) { data.set(p, at); at += p.length; }
+              files.push({ name: f.name, data });
+            }
+          };
+          f.start();
+        });
+        z.register(fflate.UnzipInflate);
+        z.push(u8, true);
+      } catch (e2) { /* 잘린 지점에서 끝 */ }
+    }
+    if (!files.length) throw new UserError(broken ? '곡 파일(.osz)이 손상돼서 열 수 없어요. 다시 내려받아 주세요.' : '이 압축 파일 안에는 .osu가 없어요.');
+    return { broken, maps: files.map(f => ({ name: f.name.split('/').pop(), md5: md5(f.data), data: f.data })) };
+  }
+
+  // 확장자 대신 내용으로 종류를 알아낸다 (아이폰은 확장자가 바뀌는 일이 있음)
+  function kindOf(u8) {
+    if (u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 3 && u8[3] === 4) return 'osz';
+    if (/^\s*osu file format v/.test(new TextDecoder().decode(u8.subarray(0, 64)))) return 'osu';
+    if (u8.length >= 5 && u8[0] <= 3) {
+      const ver = new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getInt32(1, true);
+      if (ver > 20050000 && ver < 40000000) return 'osr';
+    }
+    return null;
+  }
+
+  return { UserError, MODE_NAME, FIRST_LAZER, osr, osu, osz, kindOf, clamp, parseFrames };
+})();
+
+// ============================================================
+// 2. 버전별 판정 규칙: 모드 해석, 정확도, 판정 범위
+//    lazer  : ppy/osu 의 각 ScoreProcessor / HitWindows
+//    stable : osu! 위키 (Judgement, Accuracy) + ppy/osu의 stable 호환 코드
+// ============================================================
+const Rules = (() => {
+  const { clamp } = Parse;
+  const f32 = Math.fround;
+  const BITS = [
+    [1, 'NF'], [2, 'EZ'], [4, 'TD'], [8, 'HD'], [16, 'HR'], [32, 'SD'], [64, 'DT'], [128, 'RX'], [256, 'HT'], [512, 'NC'],
+    [1024, 'FL'], [2048, 'AT'], [4096, 'SO'], [8192, 'AP'], [16384, 'PF'], [32768, '4K'], [65536, '5K'], [131072, '6K'],
+    [262144, '7K'], [524288, '8K'], [1048576, 'FI'], [2097152, 'RD'], [4194304, 'CN'], [8388608, 'TP'], [16777216, '9K'],
+    [33554432, 'DS'], [67108864, '1K'], [134217728, '3K'], [268435456, '2K'], [536870912, 'V2'], [1073741824, 'MR'],
+  ];
+  // 상세 분석을 지원하는 모드. 나머지는 노트나 판정이 달라질 수 있어 기본 통계만 보여 준다
+  const SUPPORTED = new Set(['HD', 'HR', 'EZ', 'DT', 'NC', 'HT', 'DC', 'FL', 'NF', 'SD', 'PF', 'CL', 'DA']);
+
+  function modsFromBits(bits) {
+    let list = BITS.filter(([b]) => bits & b).map(([, a]) => a);
+    if (list.includes('NC')) list = list.filter(a => a !== 'DT'); // NC는 DT와 함께 켜짐
+    if (list.includes('PF')) list = list.filter(a => a !== 'SD'); // PF는 SD와 함께 켜짐
+    return list.map(acronym => ({ acronym, settings: {} }));
+  }
+  const has = (mods, a) => mods.some(m => m.acronym === a);
+  const setting = (mods, a, key) => mods.find(m => m.acronym === a)?.settings?.[key];
+  const snake = k => k.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+  const normStats = s => Object.fromEntries(Object.entries(s || {}).map(([k, v]) => [snake(k), Number(v) || 0]));
+
+  function speedOf(mods) {
+    for (const [a, d] of [['DT', 1.5], ['NC', 1.5], ['HT', 0.75], ['DC', 0.75]])
+      if (has(mods, a)) return Number(setting(mods, a, 'speed_change')) || d;
+    return 1;
+  }
+
+  // 모드를 적용한 CS/OD/AR (게임과 같은 32비트 소수 계산)
+  function difficulty(map, mods, mode) {
+    let cs = f32(map.cs), od = f32(map.od), ar = f32(map.ar);
+    const std = mode === 0;
+    if (has(mods, 'EZ')) { ar = f32(ar * 0.5); if (std) { od = f32(od * 0.5); cs = f32(cs * 0.5); } }
+    if (has(mods, 'HR') && std) {
+      od = Math.min(f32(od * f32(1.4)), 10); ar = Math.min(f32(ar * f32(1.4)), 10); cs = Math.min(f32(cs * f32(1.3)), 10);
+    }
+    if (has(mods, 'DA')) {
+      const pick = (k, v) => { const s = setting(mods, 'DA', k); return s === undefined || s === null || !Number.isFinite(Number(s)) ? v : f32(Number(s)); };
+      od = pick('overall_difficulty', od);
+      if (std) { cs = pick('circle_size', cs); ar = pick('approach_rate', ar); }
+    }
+    return { cs, od, ar, rate: speedOf(mods) };
+  }
+
+  const range = (d, min, mid, max) => d > 5 ? mid + (max - mid) * (d - 5) / 5 : d < 5 ? mid + (mid - min) * (d - 5) / 5 : mid;
+
+  // 스탠다드 판정 범위(±ms). 끝의 -0.5는 "49ms까지 300, 50ms부터 100"을 뜻하며 두 버전이 같다
+  const stdWindows = od => ({
+    300: Math.floor(range(od, 80, 50, 20)) - 0.5,
+    100: Math.floor(range(od, 140, 100, 60)) - 0.5,
+    50: Math.floor(range(od, 200, 150, 100)) - 0.5,
+    miss: 400,
+  });
+
+  // 매니아 판정 범위. 배속과 무관하게 실제 시간이 일정하도록 rate를 곱한다
+  function maniaWindows(od, mods, rate, classic) {
+    const k = rate / (has(mods, 'HR') ? 1.4 : has(mods, 'EZ') ? 1 / 1.4 : 1);
+    const w = v => Math.floor(v * k) + 0.5;
+    if (classic) {
+      const inv = clamp(10 - od, 0, 10);
+      return { max: w(16), 300: w(34 + 3 * inv), 200: w(67 + 3 * inv), 100: w(97 + 3 * inv), 50: w(121 + 3 * inv), miss: w(158 + 3 * inv) };
+    }
+    return {
+      max: w(range(od, 22.4, 19.4, 13.9)), 300: w(range(od, 64, 49, 34)), 200: w(range(od, 97, 82, 67)),
+      100: w(range(od, 127, 112, 97)), 50: w(range(od, 151, 136, 121)), miss: w(range(od, 188, 173, 158)),
+    };
+  }
+
+  // 헤더의 개수 → 화면용 판정 목록
+  function headerCounts(o) {
+    return o.mode === 3
+      ? [['MAX', o.nGeki], ['300', o.n300], ['200', o.nKatu], ['100', o.n100], ['50', o.n50], ['미스', o.nMiss]]
+      : [['300', o.n300], ['100', o.n100], ['50', o.n50], ['미스', o.nMiss]];
+  }
+  const sum = a => a.reduce((x, y) => x + y, 0);
+
+  // ---- stable ----
+  const stable = {
+    id: 'stable',
+    mods: o => modsFromBits(o.modBits),
+    classic: () => ({ noteLock: true, sliderHead: true }), // 슬라이더 시작은 50 범위 안이면 성공
+    stats(o) {
+      const counts = headerCounts(o), total = sum(counts.map(c => c[1]));
+      const got = o.mode === 3
+        ? 300 * (o.nGeki + o.n300) + 200 * o.nKatu + 100 * o.n100 + 50 * o.n50
+        : 300 * o.n300 + 100 * o.n100 + 50 * o.n50;
+      return { counts, total, accuracy: total ? got / (300 * total) : null, misses: o.nMiss, slider: null, notes: [], source: 'header' };
+    },
+    maniaWindows: (od, mods, rate) => {
+      const w = maniaWindows(od, mods, rate, true);
+      return { ...w, late: w[100] - 1 }; // stable은 늦은 50이 없고, 100의 늦은 쪽 끝은 포함하지 않음
+    },
+  };
+
+  // ---- lazer ----
+  const BASE = { small_tick_hit: 10, large_tick_hit: 30, slider_tail_hit: 150, meh: 50, ok: 100, good: 200, great: 300, perfect: 300 };
+  const lazer = {
+    id: 'lazer',
+    mods: o => o.info?.mods ? o.info.mods.map(m => ({ acronym: String(m.acronym || '').toUpperCase(), settings: m.settings || {} })) : modsFromBits(o.modBits),
+    classic(mods) {
+      if (!has(mods, 'CL')) return { noteLock: false, sliderHead: false };
+      return { noteLock: setting(mods, 'CL', 'classic_note_lock') !== false, sliderHead: setting(mods, 'CL', 'no_slider_head_accuracy') !== false };
+    },
+    stats(o) {
+      const base = o.mode === 3 ? { ...BASE, perfect: 305 } : BASE;
+      const notes = [];
+      if (!o.info) {
+        notes.push('lazer 추가 정보(JSON)가 없어서 파일 앞부분의 값으로 표시했어요. 게임에 나오는 정확도와 다를 수 있어요.');
+        const counts = headerCounts(o), total = sum(counts.map(c => c[1]));
+        const v = o.mode === 3 ? [305, 300, 200, 100, 50, 0] : [300, 100, 50, 0];
+        return { counts, total, accuracy: total ? sum(counts.map((c, i) => c[1] * v[i])) / (v[0] * total) : null, misses: o.nMiss, slider: null, notes, source: 'header' };
+      }
+      const s = normStats(o.info.statistics), m = normStats(o.info.maximum_statistics), g = k => s[k] || 0, x = k => m[k] || 0;
+      const counts = o.mode === 3
+        ? [['MAX', g('perfect')], ['300', g('great')], ['200', g('good')], ['100', g('ok')], ['50', g('meh')], ['미스', g('miss')]]
+        : [['300', g('great')], ['100', g('ok')], ['50', g('meh')], ['미스', g('miss')]];
+      const total = sum(counts.map(c => c[1])), top = o.mode === 3 ? 'perfect' : 'great';
+      const got = sum(Object.keys(base).map(k => g(k) * base[k]));
+      let max = sum(Object.keys(base).map(k => x(k) * base[k]));
+      const stopped = x(top) > 0 && total < x(top);
+      const broken = total > x(top); // 실제 판정이 최대치보다 많으면 최대치를 믿을 수 없다
+      if (!max || stopped || broken) {
+        // 끝까지 치지 않은 플레이: 판정된 노트까지만 분모에 넣는다
+        const tails = Math.min(x('slider_tail_hit'), Math.max(g('slider_tail_hit'), Math.floor((g('ignore_hit') + g('ignore_miss') + g('slider_tail_hit')) / 2)));
+        max = total * base[top] + (g('large_tick_hit') + g('large_tick_miss')) * 30 + (g('small_tick_hit') + g('small_tick_miss')) * 10 + tails * 150;
+        notes.push(stopped ? '끝까지 치지 않은 플레이라서 정확도는 멈춘 지점까지의 추정값이에요.' : '최대 판정 정보가 없어서 정확도는 추정값이에요.');
+      }
+      let slider = null;
+      if (o.mode === 0 && !stopped && !broken) {
+        const oldSlider = x('small_tick_hit') > 0; // CL: 슬라이더 끝이 작은 틱으로 기록됨
+        const tailKey = oldSlider ? 'small_tick_hit' : 'slider_tail_hit';
+        slider = {
+          tickName: oldSlider ? '슬라이더 시작·틱' : '슬라이더 틱',
+          tickTotal: x('large_tick_hit'), tickMiss: Math.max(0, x('large_tick_hit') - g('large_tick_hit')),
+          endTotal: x(tailKey), endMiss: Math.max(0, x(tailKey) - g(tailKey)),
+        };
+      }
+      return { counts, total, accuracy: max ? got / max : null, misses: g('miss'), slider, notes, stopped, source: 'json' };
+    },
+    maniaWindows: (od, mods, rate) => { const w = maniaWindows(od, mods, rate, has(mods, 'CL')); return { ...w, late: w[50] }; },
+  };
+
+  return { stable, lazer, has, speedOf, difficulty, stdWindows, SUPPORTED, modsFromBits };
+})();
+
+// ============================================================
+// 2-2. 공통: 어떤 누름이 어떤 노트를 노린 것인지 추정
+//    게임은 누름을 "아직 안 친 노트 중 가장 앞의 것"에 준다. 그래서 연타에서 한 번 놓치면
+//    뒤의 누름이 모두 한 칸 앞 노트에 쓰이고, 미스는 엉뚱한 곳에 남는다.
+//    미스 원인은 판정에 쓰인 짝이 아니라 원래 노린 짝으로 봐야 한다.
+//    순서를 지키며 1:1로 맞추되 시간 차이, 거리, 앞 노트와의 박자 흐름이 가장 자연스러운 조합을 고른다 (동적 계획법).
+// ============================================================
+const Intent = (() => {
+  const REACH = 250;  // 이보다 멀리 떨어진 누름은 후보로 보지 않음 (ms)
+  const SIGMA = 35;   // 흔한 타이밍 오차 (ms)
+  const JITTER = 15;  // 바로 앞 노트와 비교했을 때의 흔들림 (ms)
+  const TAU = 500;    // 박자가 밀린 상태가 이어지는 시간 (ms)
+  const SKIP = 10;    // 노트를 안 눌렀거나 헛누른 것으로 볼 때의 비용
+  const NEAR = 3;     // 흐름을 비교할 앞 노트·누름의 범위
+  const cost = v => { v = Math.abs(v); return v <= 2 ? v * v : 4 * v - 4; }; // 크게 튄 값은 덜 벌한다
+
+  // notes, presses: 시간순 배열. rate: 배속 (위의 ms 값은 실제 시간 기준). extra(노트, 누름): 거리 같은 추가 비용
+  function match(notes, presses, rate, extra = () => 0) {
+    const n = notes.length, m = presses.length, reach = REACH * rate;
+    // best[i][j]: 앞의 노트 i개와 누름 j개를 처리한 최소 비용. pair[i][j]: 그중 i번 노트와 j번 누름이 짝인 경우
+    const lo = [0], hi = [0], pair = [[]], wayBest = [null], wayPair = [null];
+    let up = [0];
+    for (let i = 1, a = 0, b = 0; i <= n; i++) {
+      const note = notes[i - 1], pl = lo[i - 1], ph = hi[i - 1];
+      while (a < m && presses[a].t < note.t - reach) a++;
+      while (b < m && presses[b].t <= note.t + reach) b++;
+      const above = j => j > ph ? up[ph - pl] + (j - ph) * SKIP : up[j - pl];
+      const flow = [];
+      for (let d = 1; d <= NEAR && d < i; d++) {
+        const keep = Math.exp((notes[i - 1 - d].t - note.t) / rate / TAU);
+        flow.push({ d, keep, sd: Math.hypot(SIGMA * Math.sqrt(1 - keep * keep), JITTER) });
+      }
+      const row = new Array(b - a + 1), pr = new Array(b - a + 1).fill(Infinity), wb = new Uint8Array(b - a + 1), wp = new Uint8Array(b - a + 1);
+      for (let j = a; j <= b; j++) {
+        let v = above(j) + SKIP, k = 0;                                    // 0: 노트를 안 누름
+        if (j > a) {
+          const p = presses[j - 1], off = (p.t - note.t) / rate;
+          let c = above(j - 1) + (off / SIGMA) ** 2, from = 0;              // 앞 노트와 상관없이 새로 시작
+          for (const { d, keep, sd } of flow) for (let e = 1; e <= NEAR; e++) {
+            const q = pair[i - d][j - e - lo[i - d]];                      // 앞 짝의 오차가 이어지는 경우
+            if (q === undefined || q === Infinity) continue;
+            const w = q + (d + e - 2) * SKIP + cost((off - keep * (presses[j - e - 1].t - notes[i - d - 1].t) / rate) / sd);
+            if (w < c) { c = w; from = d * 8 + e; }
+          }
+          c += extra(note, p);
+          pr[j - a] = c; wp[j - a] = from;
+          if (c < v) { v = c; k = 1; }                                     // 1: 짝지음
+          const s = row[j - 1 - a] + SKIP;
+          if (s < v) { v = s; k = 2; }                                     // 2: 헛누름
+        }
+        row[j - a] = v; wb[j - a] = k;
+      }
+      lo.push(a); hi.push(b); pair.push(pr); wayBest.push(wb); wayPair.push(wp); up = row;
+    }
+    const pressOf = new Map(), noteOf = new Map();
+    for (let i = n, j = m, inPair = false; i > 0;) {
+      if (j > hi[i]) j = hi[i];
+      const k = inPair ? 1 : wayBest[i][j - lo[i]];
+      if (k === 0) i--;
+      else if (k === 2) j--;
+      else {
+        pressOf.set(notes[i - 1], presses[j - 1]); noteOf.set(presses[j - 1], notes[i - 1]);
+        const from = wayPair[i][j - lo[i]];
+        inPair = from > 0;
+        if (inPair) { i -= from >> 3; j -= from & 7; } else { i--; j--; }
+      }
+    }
+    return { pressOf, noteOf };
+  }
+
+  // 노트 n을 노린 누름이 앞 노트에 쓰였다면, 처음 어긋난 노트까지 거슬러 올라간다.
+  // fits(누름, 노트)가 거짓이면 그 누름은 밀리지 않았어도 빗나갔을 것이므로 거기서 멈춘다.
+  function trace(n, pressOf, fits = () => true) {
+    let first = n, p;
+    while ((p = pressOf.get(first)) && p.note && p.note.i < first.i && fits(p, first)) first = p.note;
+    const back = n.i - first.i;
+    return { first, press: p || null, back, where: back === 1 ? '바로 앞 노트를' : `${back}노트 앞을` };
+  }
+
+  // 뒤 노트를 노린 누름으로 맞은(밀린) 노트에 표시하고, 밀림이 몇 번 있었는지 센다
+  function markSlips(notes, noteOf) {
+    let runs = 0, prev = false;
+    for (const n of notes) {
+      const want = n.press && n.res !== 'miss' && noteOf.get(n.press);
+      n.slip = !!want && want.i > n.i;
+      if (n.slip && !prev) runs++;
+      prev = n.slip;
+    }
+    return runs;
+  }
+  return { match, trace, markSlips };
+})();
+
+// ============================================================
+// 3-1. 스탠다드 분석
+// ============================================================
+const Std = (() => {
+  const f32 = Math.fround;
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+  // ---- 슬라이더 경로의 끝점 (노트 겹침 계산에 필요) ----
+  function bezier(points, out) {
+    const n = points.length, stack = [points];
+    while (stack.length) {
+      const cp = stack.pop();
+      let flat = true;
+      for (let i = 1; i < n - 1 && flat; i++) {
+        const dx = cp[i - 1][0] - 2 * cp[i][0] + cp[i + 1][0], dy = cp[i - 1][1] - 2 * cp[i][1] + cp[i + 1][1];
+        if (dx * dx + dy * dy > 0.25) flat = false;
+      }
+      // 반으로 나누기 (de Casteljau)
+      const mid = cp.map(p => p.slice()), l = [], r = new Array(n);
+      for (let i = 0; i < n; i++) {
+        l.push(mid[0].slice()); r[n - i - 1] = mid[n - i - 1].slice();
+        for (let j = 0; j < n - i - 1; j++) { mid[j][0] = (mid[j][0] + mid[j + 1][0]) / 2; mid[j][1] = (mid[j][1] + mid[j + 1][1]) / 2; }
+      }
+      if (!flat && stack.length < 2000) { stack.push(r, l); continue; }
+      const all = l.concat(r.slice(1));
+      out.push(cp[0]);
+      for (let i = 1; i < n - 1; i++) { const k = 2 * i; out.push([0, 1].map(a => 0.25 * (all[k - 1][a] + 2 * all[k][a] + all[k + 1][a]))); }
+    }
+    out.push(points[n - 1]);
+  }
+  function arc([a, b, c], out) {
+    const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+    const sq = p => p[0] * p[0] + p[1] * p[1];
+    const cx = (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d;
+    const cy = (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d;
+    const r = dist(a[0], a[1], cx, cy), t0 = Math.atan2(a[1] - cy, a[0] - cx);
+    let t1 = Math.atan2(c[1] - cy, c[0] - cx), dir = 1;
+    while (t1 < t0) t1 += 2 * Math.PI;
+    let span = t1 - t0;
+    if ((c[1] - a[1]) * (b[0] - a[0]) - (c[0] - a[0]) * (b[1] - a[1]) < 0) { dir = -1; span = 2 * Math.PI - span; }
+    const n = 2 * r <= 0.1 ? 2 : Math.max(2, Math.ceil(span / (2 * Math.acos(1 - 0.1 / r))));
+    if (n >= 1000) return false;
+    for (let i = 0; i < n; i++) { const t = t0 + dir * span * i / (n - 1); out.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+    return true;
+  }
+  function catmull(p, out) {
+    for (let i = 0; i < p.length - 1; i++) {
+      const v1 = i > 0 ? p[i - 1] : p[i], v2 = p[i], v3 = p[i + 1], v4 = i < p.length - 2 ? p[i + 2] : [2 * v3[0] - v2[0], 2 * v3[1] - v2[1]];
+      for (let c = 0; c <= 50; c++) {
+        const t = c / 50, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map(a => 0.5 * (2 * v2[a] + (v3[a] - v1[a]) * t + (2 * v1[a] - 5 * v2[a] + 4 * v3[a] - v4[a]) * t2 + (3 * v2[a] - v1[a] - 3 * v3[a] + v4[a]) * t3)));
+      }
+    }
+  }
+  function sliderEnd(o, format) {
+    // "B|x:y|x:y|L|..." → 구간 목록
+    const segs = [];
+    for (const tok of o.path.split('|')) {
+      if (/^[A-Za-z]/.test(tok)) { segs.push({ type: tok[0], pts: segs.length ? [] : [[0, 0]] }); continue; }
+      const [x, y] = tok.split(':').map(Number);
+      if (segs.length && Number.isFinite(x) && Number.isFinite(y)) segs[segs.length - 1].pts.push([x - o.x, y - o.y]);
+    }
+    const path = [];
+    segs.forEach((s, i) => {
+      const next = segs[i + 1]?.pts[0], pts = next ? s.pts.concat([next]) : s.pts;
+      if (!pts.length) return;
+      let type = s.type;
+      if (type === 'P') {
+        if (pts.length !== 3) type = 'B';
+        else if (Math.abs((pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0]) - (pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1])) < 1e-3) type = format < 128 ? 'L' : 'B';
+      }
+      // 같은 점이 연속이면 거기서 구간이 나뉜다
+      const parts = [];
+      let from = 0;
+      for (let k = 1; k < pts.length - 1; k++) {
+        if (type === 'C' && k > 1 && format < 128) continue;
+        if (pts[k][0] === pts[k - 1][0] && pts[k][1] === pts[k - 1][1]) { parts.push(pts.slice(from, k)); from = k; }
+      }
+      parts.push(pts.slice(from));
+      for (const p of parts) {
+        const sub = [];
+        if (p.length === 1) sub.push(p[0]);
+        else if (type === 'L') sub.push(...p);
+        else if (type === 'C') catmull(p, sub);
+        else if (!(type === 'P' && p.length === 3 && arc(p, sub))) bezier(p, sub);
+        for (const q of sub) { const e = path[path.length - 1]; if (!e || e[0] !== q[0] || e[1] !== q[1]) path.push(q); }
+      }
+    });
+    if (path.length < 2) return { x: 0, y: 0, length: o.length };
+    let len = 0;
+    for (let i = 1; i < path.length; i++) {
+      const d = dist(path[i][0], path[i][1], path[i - 1][0], path[i - 1][1]), last = i === path.length - 1;
+      if (o.length > 0 && (len + d >= o.length || last)) {
+        const w = d ? (o.length - len) / d : 0; // 길이에 맞춰 자르거나 늘린다
+        return { x: path[i - 1][0] + (path[i][0] - path[i - 1][0]) * w, y: path[i - 1][1] + (path[i][1] - path[i - 1][1]) * w, length: o.length };
+      }
+      len += d;
+    }
+    const e = path[path.length - 1];
+    return { x: e[0], y: e[1], length: len };
+  }
+
+  // ---- 모드를 적용한 노트 목록 ----
+  function buildNotes(map, mods, diff) {
+    const hr = Rules.has(mods, 'HR');
+    const lastAt = (list, t) => { let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].t <= t) lo = m + 1; else hi = m; } return list[lo - 1]; };
+    const scale = f32(f32((1 - f32(0.7) * ((diff.cs - 5) / 5)) / 2) * f32(1.00041));
+    const radius = 64 * scale;
+    const preempt = Math.trunc(diff.ar > 5 ? 1200 + (450 - 1200) * (diff.ar - 5) / 5 : diff.ar < 5 ? 1200 + (1200 - 1800) * (diff.ar - 5) / 5 : 1200);
+    const notes = map.objects.map((o, i) => {
+      const n = { i, kind: o.kind, t: o.t, end: o.end, x: o.x, y: o.y, ex: o.x, ey: o.y, px: o.x, py: o.y, stack: 0, preempt, r: radius };
+      if (o.kind === 'slider') {
+        const e = sliderEnd(o, map.format);
+        const beat = (lastAt(map.timing, o.t) || map.timing[0] || { beat: 1000 }).beat, sv = (lastAt(map.sv, o.t) || { sv: 1 }).sv;
+        const velocity = 100 * map.sm / (beat * Math.min(1000, Math.max(10, f32(100 / sv))) / 100);
+        n.end = o.t + o.slides * e.length / velocity;
+        n.px = o.x + e.x; n.py = o.y + e.y; // 경로의 끝
+        if (o.slides % 2) { n.ex = n.px; n.ey = n.py; } // 왕복 횟수까지 고려한 끝
+      }
+      if (hr) { n.y = 384 - n.y; n.ey = 384 - n.ey; n.py = 384 - n.py; }
+      return n;
+    });
+    const limit = f32(preempt * f32(map.stackLeniency));
+    if (map.format >= 6) stack(notes, limit); else stackOld(notes, limit);
+    for (const n of notes) { const off = n.stack * scale * -6.4; n.x += off; n.y += off; }
+    return notes;
+  }
+
+  // 겹친 노트를 비스듬히 밀어 그리는 규칙 (OsuBeatmapProcessor.applyStacking)
+  const near = (ax, ay, bx, by) => dist(ax, ay, bx, by) < 3;
+  function stack(h, limit) {
+    for (let i = h.length - 1; i > 0; i--) {
+      let n = i, a = h[i];
+      if (a.stack !== 0 || a.kind === 'spinner') continue;
+      if (a.kind === 'circle') {
+        while (--n >= 0) {
+          const b = h[n];
+          if (b.kind === 'spinner') continue;
+          if (Math.trunc(a.t) - Math.trunc(b.end) > limit) break;
+          if (b.kind === 'slider' && near(b.ex, b.ey, a.x, a.y)) {
+            const off = a.stack - b.stack + 1;
+            for (let j = n + 1; j <= i; j++) if (near(b.ex, b.ey, h[j].x, h[j].y)) h[j].stack -= off;
+            break;
+          }
+          if (near(b.x, b.y, a.x, a.y)) { b.stack = a.stack + 1; a = b; }
+        }
+      } else {
+        while (--n >= 0) {
+          const b = h[n];
+          if (b.kind === 'spinner') continue;
+          if (a.t - b.t > limit) break;
+          if (near(b.ex, b.ey, a.x, a.y)) { b.stack = a.stack + 1; a = b; }
+        }
+      }
+    }
+  }
+  function stackOld(h, limit) {
+    for (let i = 0; i < h.length; i++) {
+      const c = h[i];
+      if (c.stack !== 0 && c.kind !== 'slider') continue;
+      let start = c.end, slid = 0;
+      for (let j = i + 1; j < h.length; j++) {
+        if (h[j].t - limit > start) break;
+        if (near(h[j].x, h[j].y, c.x, c.y)) { c.stack++; start = h[j].t; }
+        else if (near(h[j].x, h[j].y, c.px, c.py)) { slid++; h[j].stack -= slid; start = h[j].t; }
+      }
+    }
+  }
+
+  // ---- 새로 누른 순간 찾기 ----
+  function findPresses(frames, isStable) {
+    const out = [];
+    let prev = 0, before = -Infinity;
+    for (const f of frames) {
+      const k = f.k & 15;
+      for (const [side, mask] of [['L', 5], ['R', 10]]) {
+        // 같은 쪽의 마우스·키보드 비트는 한 번으로 센다. stable은 마우스를 누른 채 키를 새로 누른 경우도 구분됨
+        const fresh = isStable ? (k & ~prev & mask) : ((k & mask) && !(prev & mask));
+        if (fresh) out.push({ t: f.t, before, x: f.x, y: f.y, side, device: k & mask & 12 ? 'K' : 'M', note: null, block: null });
+      }
+      prev = k; before = f.t;
+    }
+    return out;
+  }
+
+  // ---- 누름과 노트 맞추기: 게임과 같은 순서로 판정을 재현 ----
+  // frameLag: 만료를 직전 프레임 시각까지만 처리한다. 게임의 "리플레이 재생"과 비교할 때만 쓰고,
+  //           실제 플레이는 프레임이 촘촘하므로 기본값은 즉시 만료다.
+  function judge(notes, presses, win, rule, lastTime, frameLag) {
+    const targets = notes.filter(n => n.kind !== 'spinner');
+    for (const n of notes) { n.res = null; n.off = null; n.press = null; n.why = null; n.judgedAt = null; }
+    const give = (n, res, t, why) => { n.res = res; n.judgedAt = t; n.why = why || null; };
+    const resultOf = off => { const a = Math.abs(off); return a <= win[300] ? '300' : a <= win[100] ? '100' : a <= win[50] ? '50' : a <= win.miss ? 'miss' : null; };
+    let first = 0;
+    const expire = t => {
+      for (let i = first; i < targets.length && targets[i].t + win[50] < t; i++) if (!targets[i].res) give(targets[i], 'miss', targets[i].t + win[50], 'late');
+      while (first < targets.length && targets[first].res && Math.max(targets[first].end, targets[first].t) < t - 1000) first++;
+    };
+    // 스피너까지 포함해 "완전히 끝난" 노트인지 (예전 방식 노트락용)
+    const done = (n, t) => n.kind === 'spinner' ? t >= n.end : n.kind === 'slider' ? !!n.res && t >= n.end : !!n.res;
+
+    for (const p of presses) {
+      const now = frameLag ? p.before : p.t;
+      expire(now);
+      let hit = null;
+      for (let i = first; i < targets.length; i++) {
+        const n = targets[i];
+        if (n.t - n.preempt > p.t) break;
+        if (n.res && !(rule.noteLock && n.kind === 'slider' && now < n.end)) continue;
+        if (dist(p.x, p.y, n.x, n.y) > n.r) continue;
+        hit = n; break; // 겹치면 먼저 나온 노트가 입력을 받는다
+      }
+      if (!hit) continue;
+      if (hit.res) { p.block = 'slider'; continue; } // 진행 중인 슬라이더 시작점이 입력을 가로챔
+      const off = p.t - hit.t, res = resultOf(off);
+
+      if (rule.noteLock) {
+        const above = notes[hit.i - 1];
+        let locked = above && above.stack > 0 && !done(above, now);
+        if (!locked && res) for (let i = hit.i - 1; i >= 0 && i > hit.i - 60; i--) {
+          if (!done(notes[i], now) && notes[i].end + 3 < hit.t) { locked = true; break; }
+        }
+        if (locked) { p.block = 'lock'; p.want = hit; continue; }
+      } else {
+        // lazer: 바로 앞 노트의 시각이 되기 전에는 다음 노트를 칠 수 없다
+        let k = targets.indexOf(hit, first) - 1;
+        while (k >= 0 && targets[k].t >= hit.t) k--;
+        if (k >= 0 && !targets[k].res && p.t < targets[k].t) { p.block = 'lock'; p.want = hit; continue; }
+      }
+      if (!res) { p.block = 'early'; p.want = hit; continue; }
+
+      hit.off = off; hit.press = p; p.note = hit;
+      give(hit, res, p.t, res === 'miss' ? 'press' : null);
+      if (!rule.noteLock) // lazer: 뒤 노트를 치면 앞의 안 친 노트는 바로 미스
+        for (let i = first; i < targets.length && targets[i].t < hit.t; i++) if (!targets[i].res) give(targets[i], 'miss', p.t, 'skipped');
+    }
+    expire(lastTime);
+    return targets;
+  }
+
+  // ---- 미스 원인 추정 ----
+  // 노트마다 그 노트를 노린 누름을 찾는다. 판정에 쓰인 누름과 다를 수 있다 (2-2 참고)
+  const aimAt = (all, presses, rate) => Intent.match(all, presses, rate, (n, p) => Math.min(4, (dist(p.x, p.y, n.x, n.y) / n.r) ** 2));
+
+  // 에임: 커서가 원을 벗어남 / 타이밍: 제시간에는 커서가 원 안에 있었지만 빨리·늦게 누름 / 안 누름: 노린 누름이 없음
+  function causes(all, frames, win, rate, pressOf) {
+    const out = (p, n) => dist(p.x, p.y, n.x, n.y) - n.r; // 원 밖으로 나간 거리 (안이면 음수)
+    const ms = off => `${Math.round(Math.abs(off) / rate)}ms`, px = v => v < 1 ? '1px 미만' : `${Math.round(v)}px`;
+    // 그 시각에 커서가 원 안에 있었는지 (프레임 사이는 게임처럼 이어서 계산)
+    function covered(n) {
+      let lo = 0, hi = frames.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (frames[m].t <= n.t) lo = m + 1; else hi = m; }
+      const a = frames[lo - 1], b = frames[lo] || a;
+      if (!a) return false;
+      const k = b.t > a.t ? (n.t - a.t) / (b.t - a.t) : 0;
+      return out({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, n) <= 0;
+    }
+    // 노트 n을 노린 누름 p가 빗나간 이유
+    function failed(n, p) {
+      const off = p.t - n.t, far = out(p, n), late = off > 0;
+      if (far > 0) {
+        const at = { press: p, at: n };
+        if (Math.abs(off) > win[300] && covered(n)) return { ...at, cause: '타이밍', late, detail: `${ms(off)} ${late ? '늦게 눌러서 커서가 이미 원을 지나감' : '빨리 눌러서 커서가 아직 원에 닿지 않음'}` };
+        return { ...at, cause: '에임', detail: `원 밖 ${px(far)}에서 누름${Math.abs(off) >= rate ? ` (${ms(off)} ${late ? '늦음' : '빠름'})` : ''}` };
+      }
+      if (Math.abs(off) > win[50]) return { cause: '타이밍', late, detail: `${ms(off)} 너무 ${late ? '늦게' : '빨리'} 누름` };
+      if (p.block === 'slider') return { cause: '타이밍', detail: '앞 슬라이더가 끝나기 전에 누름' };
+      if (p.block) return { cause: '타이밍', detail: '앞 노트가 끝나기 전에 눌러서 무시됨(노트락)' };
+      return { cause: '타이밍', detail: '다음 노트를 먼저 쳐서 놓침' };
+    }
+    function explain(n) {
+      if (n.why === 'press') return { cause: '타이밍', late: n.off > 0, detail: `${ms(n.off)} 너무 ${n.off > 0 ? '늦게' : '빨리'} 누름` };
+      const { first, press, back, where } = Intent.trace(n, pressOf, (p, note) => out(p, note) <= 0);
+      if (!press) return { cause: '안 누름', detail: back ? `${where} 안 눌러서 한 칸씩 밀림` : covered(n) ? '커서는 원 안에 있었음' : '커서도 원 밖에 있었음' };
+      const e = failed(first, press);
+      return back ? { ...e, detail: `${where} 놓친 뒤 한 칸씩 밀림: ${e.detail}` } : e;
+    }
+    return all.filter(n => n.res === 'miss').map(n => {
+      const { press, at, ...e } = explain(n);
+      return { t: n.t, kind: n.kind, ...e, click: press ? { t: at.t, dx: press.x - at.x, dy: press.y - at.y } : null };
+    });
+  }
+
+  function analyze(o, map, mods, version, frameLag = false) {
+    const rules = Rules[version], diff = Rules.difficulty(map, mods, 0), win = Rules.stdWindows(diff.od), rule = rules.classic(mods);
+    const notes = buildNotes(map, mods, diff), presses = findPresses(o.frames, o.detected === 'stable');
+    const lastTime = o.frames[o.frames.length - 1].t;
+    const all = judge(notes, presses, win, rule, lastTime, frameLag);
+    const played = all.filter(n => n.res), hits = played.filter(n => n.res !== 'miss');
+    const intent = aimAt(all, presses, diff.rate), slipRuns = Intent.markSlips(all, intent.noteOf);
+    // 예전 방식 슬라이더 시작은 성공/실패만 있으므로 성공을 300과 같은 급으로 본다
+    const events = hits.map(n => ({ t: n.t, off: n.off, res: rule.sliderHead && n.kind === 'slider' ? '300' : n.res, key: n.press.side, dx: n.press.x - n.x, dy: n.press.y - n.y, kind: n.kind, slip: n.slip }));
+    const name = side => {
+      const label = side === 'L' ? '왼쪽 키' : '오른쪽 키';
+      if (o.detected !== 'stable') return label;
+      const dev = new Set(presses.filter(p => p.side === side).map(p => p.device)), n = side === 'L' ? 1 : 2;
+      return dev.size === 1 ? `${label} (${[...dev][0]}${n})` : label;
+    };
+    return {
+      mode: 0, diff, win, rate: diff.rate, rule, radius: notes[0].r, events, misses: causes(all, o.frames, win, diff.rate, intent.pressOf), slipRuns,
+      lanes: ['L', 'R'].map(id => ({ id, name: name(id) })), hasMissKey: false,
+      noteCount: all.length, playedCount: played.length, spinners: notes.filter(n => n.kind === 'spinner').length, sliders: notes.filter(n => n.kind === 'slider').length,
+      start: notes[0].t, end: Math.min(lastTime, notes[notes.length - 1].t), _targets: all, _presses: presses, _intent: intent,
+    };
+  }
+
+  return { analyze, buildNotes, sliderEnd, causes };
+})();
+
+// ============================================================
+// 3-2. 매니아 분석
+// ============================================================
+const Mania = (() => {
+  // frameLag: 3-1의 judge와 같은 검증용 옵션
+  function analyze(o, map, mods, version, frameLag = false) {
+    const diff = Rules.difficulty(map, mods, 3), win = Rules[version].maniaWindows(diff.od, mods, diff.rate);
+    const keys = Math.max(1, Math.round(map.cs)), columns = Array.from({ length: keys }, () => []);
+    for (const h of map.objects) {
+      const col = Math.min(keys - 1, Math.max(0, Math.floor(h.x * keys / 512)));
+      columns[col].push({ t: h.t, end: h.end, kind: h.kind === 'hold' ? 'hold' : 'note', col, res: null, off: null });
+    }
+    // 열별로 새로 누른 순간
+    const presses = Array.from({ length: keys }, () => []);
+    let prev = 0, before = -Infinity;
+    for (const f of o.frames) {
+      const k = Math.trunc(f.x);
+      for (let c = 0; c < keys; c++) if ((k >> c) & 1 && !((prev >> c) & 1)) presses[c].push({ t: f.t, before, note: null });
+      prev = k; before = f.t;
+    }
+    const lastTime = o.frames[o.frames.length - 1].t;
+    const gradeOf = off => { const a = Math.abs(off); return a <= win.max ? 'MAX' : a <= win[300] ? '300' : a <= win[200] ? '200' : a <= win[100] ? '100' : a <= win[50] ? '50' : a <= win.miss ? 'miss' : null; };
+
+    // 미스 원인: 커서가 없으니 타이밍과 안 누름만 있다
+    const ms = off => `${Math.round(Math.abs(off) / diff.rate)}ms`;
+    function explain(n, pressOf) {
+      if (n.press) return { cause: '타이밍', late: n.off > 0, detail: `${ms(n.off)} 너무 ${n.off > 0 ? '늦게' : '빨리'} 누름` };
+      const { first, press, back, where } = Intent.trace(n, pressOf);
+      if (!press) return { cause: '안 누름', detail: back ? `이 키에서 ${where} 안 눌러서 한 칸씩 밀림` : '이 노트를 노린 누름이 없음' };
+      const off = press.t - first.t, late = off > 0, detail = `${ms(off)} ${press.note ? '늦게 눌러서 다음 노트에 맞음' : `너무 ${late ? '늦게' : '빨리'} 누름`}`;
+      return { cause: '타이밍', late, detail: back ? `이 키에서 ${where} 놓친 뒤 한 칸씩 밀림: ${detail}` : detail };
+    }
+
+    let slipRuns = 0;
+    for (let c = 0; c < keys; c++) {
+      const notes = columns[c].sort((a, b) => a.t - b.t);
+      notes.forEach((n, k) => { n.i = k; });
+      let i = 0;
+      for (const p of presses[c]) {
+        const now = frameLag ? p.before : p.t;
+        while (i < notes.length && notes[i].t + win.late < now) { if (!notes[i].res) notes[i].res = 'miss'; i++; }
+        for (let j = i; j < notes.length && notes[j].t - win.miss <= p.t; j++) {
+          const n = notes[j], next = notes[j + 1];
+          if (n.res) continue;
+          if (next && p.t >= next.t) continue; // 다음 노트가 시작됐으면 앞 노트는 칠 수 없음
+          const res = gradeOf(p.t - n.t);
+          if (!res) break;
+          n.res = res; n.off = p.t - n.t; n.press = p; p.note = n;
+          for (let q = i; q < j; q++) if (!notes[q].res) notes[q].res = 'miss';
+          break;
+        }
+      }
+      for (const n of notes) if (!n.res && n.t + win.late <= lastTime) n.res = 'miss';
+      const { pressOf, noteOf } = Intent.match(notes, presses[c], diff.rate);
+      slipRuns += Intent.markSlips(notes, noteOf);
+      for (const n of notes) if (n.res === 'miss') n.cause = explain(n, pressOf);
+    }
+
+    const all = columns.flat().sort((a, b) => a.t - b.t || a.col - b.col), played = all.filter(n => n.res);
+    const events = played.filter(n => n.res !== 'miss').map(n => ({ t: n.t, off: n.off, res: n.res, key: n.col, kind: n.kind, slip: n.slip }));
+    const misses = played.filter(n => n.res === 'miss').map(n => ({ t: n.t, kind: n.kind, key: n.col, ...n.cause }));
+    return {
+      mode: 3, diff, win, rate: diff.rate, events, misses, slipRuns, keys,
+      lanes: columns.map((_, i) => ({ id: i, name: `${i + 1}번 키` })), hasMissKey: true,
+      noteCount: all.length, playedCount: played.length, holds: all.filter(n => n.kind === 'hold').length,
+      start: all[0].t, end: Math.min(lastTime, all[all.length - 1].t), _targets: all, _presses: presses,
+    };
+  }
+  return { analyze };
+})();
+
+// ============================================================
+// 4. 공통 통계와 문장: 오차 요약, 시간대, 한 줄 요약, 약점
+// ============================================================
+const Report = (() => {
+  const ZONES = ['초반부', '중반부', '후반부'];
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  function spread(offs) {
+    if (!offs.length) return { n: 0, mean: null, sd: null, ur: null };
+    const m = mean(offs), sd = Math.sqrt(mean(offs.map(v => (v - m) ** 2)));
+    return { n: offs.length, mean: m, sd, ur: sd * 10 };
+  }
+  const dirWord = ms => ms > 0 ? '늦음' : '빠름';
+  const round = v => Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v);
+  const errText = ms => Math.abs(ms) < 0.05 ? '0ms' : `${Math.abs(round(ms))}ms ${dirWord(ms)}`;
+  // 화면 좌표(아래가 +)의 치우침을 말로
+  function aimWord(dx, dy) {
+    const a = (Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360;
+    return ['오른쪽', '오른쪽 위', '위쪽', '왼쪽 위', '왼쪽', '왼쪽 아래', '아래쪽', '오른쪽 아래'][Math.round(a / 45) % 8];
+  }
+
+  function build(d) {
+    const rate = d.rate, offs = d.events.map(e => e.off);
+    const map = spread(offs), real = spread(offs.map(v => v / rate));
+    const span = Math.max(1, d.end - d.start), zoneOf = t => Math.min(2, Math.max(0, Math.floor((t - d.start) / span * 3)));
+    // 시간대: 실제 시간 약 10초 단위, 6~20칸
+    const n = Math.max(6, Math.min(20, Math.round(span / rate / 10000)));
+    const buckets = Array.from({ length: n }, (_, i) => ({ from: d.start + span * i / n, to: d.start + span * (i + 1) / n, offs: [], misses: 0, slips: 0 }));
+    const at = t => buckets[Math.min(n - 1, Math.max(0, Math.floor((t - d.start) / span * n)))];
+    for (const e of d.events) { const b = at(e.t); b.offs.push(e.off / rate); if (e.slip) b.slips++; }
+    for (const m of d.misses) at(m.t).misses++;
+    for (const b of buckets) Object.assign(b, spread(b.offs));
+    const lanes = d.lanes.map(l => {
+      const ev = d.events.filter(e => e.key === l.id);
+      return { ...l, ...spread(ev.map(e => e.off / rate)), share: d.events.length ? ev.length / d.events.length : 0, misses: d.hasMissKey ? d.misses.filter(m => m.key === l.id).length : null };
+    });
+    const early = offs.filter(v => v < 0).length, late = offs.filter(v => v > 0).length;
+    let aim = null;
+    if (d.mode === 0 && d.events.length) {
+      const dx = mean(d.events.map(e => e.dx)), dy = mean(d.events.map(e => e.dy)), size = Math.hypot(dx, dy);
+      aim = { dx, dy, size, word: aimWord(dx, dy), avg: mean(d.events.map(e => Math.hypot(e.dx, e.dy))), edge: d.events.filter(e => Math.hypot(e.dx, e.dy) > d.radius * 0.8).length / d.events.length };
+    }
+    const zones = [0, 1, 2].map(z => ({
+      name: ZONES[z], misses: d.misses.filter(m => zoneOf(m.t) === z).length,
+      low: d.events.filter(e => zoneOf(e.t) === z && (d.mode === 3 ? ['200', '100', '50'] : ['100', '50']).includes(e.res)).length,
+      ...spread(d.events.filter(e => zoneOf(e.t) === z).map(e => e.off / rate)),
+    }));
+    const slips = d.events.filter(e => e.slip);
+    const slip = { runs: d.slipRuns, notes: slips.length, low: slips.filter(e => e.res === '50').length, allLow: d.events.filter(e => e.res === '50').length, rest: spread(d.events.filter(e => !e.slip).map(e => e.off / rate)) };
+    return { map, real, buckets, lanes, early, late, exact: offs.length - early - late, aim, zones, slip, total: d.events.length };
+  }
+
+  const top = (zones, key) => zones.reduce((a, b) => b[key] > a[key] ? b : a);
+
+  // 미스가 어느 구간에 많은지. 우연히 치우친 정도(카이제곱 5% 기준)로는 "집중"이라고 하지 않는다
+  function missPart(n, zones) {
+    const [a, b, c] = zones.slice().sort((x, y) => y.misses - x.misses);
+    if (zones.reduce((s, z) => s + (z.misses - n / 3) ** 2, 0) / (n / 3) > 6) {
+      if (a.misses / n >= 0.5) return `${a.name}에 미스 집중`;
+      if (c.misses / n <= 0.2) return `${ZONES.filter(z => z !== c.name).map(z => z[0]).join('·')}반부에 미스 집중`; // 예: 중·후반부
+      return `${a.name}에 미스가 많음`;
+    }
+    if (a.misses === n) return `${a.name}에 미스 ${n}개`;
+    if (a.misses / n > 0.5) return `미스 ${n}개 중 ${a.misses}개가 ${a.name}`;
+    return n >= 6 ? `미스 ${n}개가 고르게 분포` : `미스 ${n}개`;
+  }
+
+  // 결과 맨 위 한 줄
+  function headline(d, r, recordedMiss) {
+    const parts = [];
+    if (r.real.n) parts.push(Math.abs(r.real.mean) < 1 ? '평균 타이밍 거의 정확' : `평균 ${errText(Math.sign(r.real.mean) * Math.round(Math.abs(r.real.mean)))}`);
+    const misses = d.misses.length;
+    if (misses || recordedMiss) {
+      parts.push(misses ? missPart(misses, r.zones) : `미스 ${recordedMiss}개`);
+    } else {
+      const low = r.zones.reduce((a, z) => a + z.low, 0), z = top(r.zones, 'low'), word = d.mode === 3 ? '200 이하 판정' : '100 이하 판정';
+      parts.push(low >= 3 && z.low / low >= 0.5 ? `미스 없음, ${word}은 ${z.name}에 집중` : '미스 없음');
+    }
+    return parts.join(', ');
+  }
+
+  // 두 평균의 차이가 4ms 이상이고, 우연히 생길 만한 크기(표준오차의 k배)보다 큰지
+  const differ = (a, b, k) => Math.abs(a.mean - b.mean) >= Math.max(4, k * Math.sqrt(a.sd ** 2 / a.n + b.sd ** 2 / b.n));
+
+  // 약점 목록 (표본이 적으면 말하지 않는다)
+  function weak(d, r, time) {
+    const out = [], real = r.real;
+    if (real.n >= 20) {
+      const share = Math.round((real.mean > 0 ? r.late : r.early) / r.total * 100);
+      if (Math.abs(real.mean) >= 5) out.push(['타이밍 쏠림', `전체적으로 ${errText(real.mean)}. 노트의 ${share}%를 ${real.mean > 0 ? '늦게' : '일찍'} 쳤어요. 매번 비슷하게 쏠린다면 게임의 오디오 오프셋도 확인해 보세요.`]);
+      const worst = r.buckets.filter(b => b.n >= 8).sort((a, b) => b.ur - a.ur)[0];
+      if (worst && worst.ur > real.ur * 1.2) out.push(['가장 흔들린 구간', `${time(worst.from)}~${time(worst.to)}: UR ${Math.round(worst.ur)} (전체 ${Math.round(real.ur)}), 평균 ${errText(worst.mean)}.${worst.slips >= 3 ? ` 이 중 ${worst.slips}개는 한 칸씩 밀린 노트예요.` : ''}`]);
+      const [a, , c] = r.zones;
+      if (a.n >= 10 && c.n >= 10 && differ(a, c, 2.5)) out.push(['갈수록 변하는 타이밍', `초반부 ${errText(a.mean)} → 후반부 ${errText(c.mean)}.`]);
+    }
+    if (d.misses.length) {
+      const of = c => d.misses.filter(m => m.cause === c), tap = of('타이밍'), n = d.misses.length;
+      const main = ['에임', '타이밍', '안 누름'].reduce((x, y) => of(y).length > of(x).length ? y : x);
+      const late = tap.filter(m => m.late).length, early = tap.filter(m => m.late === false).length;
+      const split = [['늦음', late], ['빠름', early], ['순서 어긋남', tap.length - late - early]].filter(x => x[1]).map(x => x.join(' ')).join(', ');
+      out.push(['미스 원인', `${n}개 중 ${of(main).length}개는 ${{ 에임: '커서가 원을 벗어난', 타이밍: '타이밍이 어긋난', '안 누름': '누르지 않은' }[main]} 것으로 보여요${main === '타이밍' ? ` (${split})` : ''}.${main !== '타이밍' && tap.length >= 3 ? ` 타이밍이 어긋난 것은 ${tap.length}개예요 (${split}).` : ''}`]);
+      const hot = r.buckets.filter(b => b.misses >= 2).sort((x, y) => y.misses - x.misses)[0];
+      if (hot && d.misses.length >= 3) out.push(['미스가 몰린 구간', `${time(hot.from)}~${time(hot.to)}에 ${hot.misses}개.`]);
+    }
+    const s = r.slip;
+    if (s.notes >= 3) out.push(['한 칸씩 밀림', `노트를 놓친 뒤 누름이 한 칸씩 밀린 적이 ${s.runs}번(노트 ${s.notes}개) 있어요.${s.low >= 3 ? ` 50 판정 ${s.allLow}개 중 ${s.low}개가 이때 나왔어요.` : ''}${real.ur > s.rest.ur * 1.05 ? ` 이 노트들을 뺀 UR은 ${Math.round(s.rest.ur)} 정도예요 (전체 ${Math.round(real.ur)}).` : ''}`]);
+    const used = r.lanes.filter(l => l.n >= 15);
+    if (used.length >= 2) {
+      const bad = used.reduce((x, y) => y.ur > x.ur ? y : x), good = used.reduce((x, y) => y.ur < x.ur ? y : x);
+      if (bad.ur > good.ur * 1.2) out.push(['불안정한 키', `${bad.name}의 UR이 ${Math.round(bad.ur)}로, ${good.name}(${Math.round(good.ur)})보다 흔들려요.`]);
+      const slow = used.reduce((x, y) => y.mean > x.mean ? y : x), fast = used.reduce((x, y) => y.mean < x.mean ? y : x);
+      if (differ(slow, fast, used.length > 2 ? 3.5 : 2.5)) out.push(['키마다 다른 타이밍', `${slow.name} ${errText(slow.mean)}, ${fast.name} ${errText(fast.mean)}.`]);
+    }
+    if (d.hasMissKey && d.misses.length >= 4) {
+      const m = r.lanes.reduce((x, y) => y.misses > x.misses ? y : x);
+      if (m.misses / d.misses.length >= 0.4) out.push(['미스가 많은 키', `${m.name}에서 ${m.misses}개.`]);
+    }
+    if (r.aim && r.total >= 20) {
+      if (r.aim.size >= d.radius * 0.1) out.push(['에임 치우침', `클릭이 평균적으로 원 중심에서 ${r.aim.word}으로 ${r.aim.size.toFixed(1)}px 치우쳐요 (원 반지름 ${d.radius.toFixed(1)}px).`]);
+      if (r.aim.edge >= 0.12) out.push(['아슬아슬한 클릭', `클릭의 ${Math.round(r.aim.edge * 100)}%가 원 가장자리(바깥쪽 20%)에 있어요.`]);
+    }
+    return out;
+  }
+  return { build, headline, weak, errText, spread };
+})();
+
+// 리플레이 + 곡 → 분석 가능 여부와 결과 (화면과 무관)
+function analyzeReplay(o, map, version) {
+  const rules = Rules[version], mods = rules.mods(o), stats = rules.stats(o), res = { mods, stats, notes: [...o.warnings, ...stats.notes], detail: null, why: null };
+  const bad = mods.filter(m => !Rules.SUPPORTED.has(m.acronym)).map(m => m.acronym);
+  if (bad.length) res.why = { type: 'mod', text: `${bad.join(', ')} 모드는 노트나 판정이 달라져서 상세 분석을 지원하지 않아요. 기본 통계만 표시할게요.` };
+  else if (!o.frames.length) res.why = { type: 'data', text: '' }; // 이유는 파싱할 때 이미 안내함
+  else if (!map) res.why = { type: 'map', text: '이 창에 곡 파일(.osz 또는 .osu)을 올리면 타이밍, 에임, 미스 원인까지 분석해요.' };
+  else if (o.mode === 3 && map.mode !== 3) res.why = { type: 'convert', text: '스탠다드 맵을 변환한 매니아 플레이는 상세 분석을 지원하지 않아요. 기본 통계만 표시할게요.' };
+  else {
+    res.detail = (o.mode === 3 ? Mania : Std).analyze(o, map, mods, version);
+    res.report = Report.build(res.detail);
+  }
+  return res;
+}
+</script>
+<script data-part="ui">
+'use strict';
+// ============================================================
+// 5. 그래프 (SVG). 화면 너비에 맞춰 다시 그리고, 가까운 점의 값을 보여 준다
+// ============================================================
+const Chart = (() => {
+  document.addEventListener('pointerdown', e => document.querySelectorAll('.plot').forEach(p => {
+    if (!p.contains(e.target)) { p.querySelector('.tip').classList.remove('on'); const m = p.querySelector('.mark'); if (m) m.innerHTML = ''; }
+  }));
+  // draw(w) → { h, svg, hits:[{x,y,html}], axis:'x'(세로줄 기준)|'xy'(가장 가까운 점) }
+  function mount(host, label, draw) {
+    host.classList.add('plot');
+    host.innerHTML = `<svg role="img" aria-label="${label}"></svg><div class="tip"></div>`;
+    const svg = host.firstChild, tip = host.lastChild;
+    let cur = null, last = 0;
+    const paint = () => {
+      const w = Math.floor(host.clientWidth);
+      if (!w || w === last) return;
+      last = w; cur = draw(w);
+      svg.setAttribute('viewBox', `0 0 ${w} ${cur.h}`); svg.setAttribute('height', cur.h);
+      svg.innerHTML = cur.svg + '<g class="mark"></g>';
+      tip.classList.remove('on');
+    };
+    const hide = () => { tip.classList.remove('on'); const m = svg.querySelector('.mark'); if (m) m.innerHTML = ''; };
+    const move = e => {
+      if (!cur || !cur.hits.length) return;
+      const box = host.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+      let best = null, bd = Infinity;
+      for (const p of cur.hits) { const d = cur.axis === 'x' ? Math.abs(p.x - x) : Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
+      if (bd > (cur.axis === 'x' ? 60 : 28)) return hide();
+      tip.innerHTML = best.html; tip.classList.add('on');
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      tip.style.transform = `translate(${Math.max(0, Math.min(box.width - tw, best.x - tw / 2))}px,${best.y - th - 12 < -8 ? best.y + 14 : best.y - th - 12}px)`;
+      svg.querySelector('.mark').innerHTML = cur.axis === 'x' && cur.cross ? `<line class="w" x1="${best.x}" x2="${best.x}" y1="${cur.cross[0]}" y2="${cur.cross[1]}"/>` : `<circle cx="${best.x}" cy="${best.y}" r="6" fill="none" stroke="#fff" stroke-width="2"/>`;
+    };
+    host.addEventListener('pointermove', move); host.addEventListener('pointerdown', move);
+    // 터치는 손을 떼도 값이 남아 있어야 읽을 수 있다. 다른 곳을 누르면 사라진다
+    host.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+    paint();
+    new ResizeObserver(paint).observe(host);
+  }
+  const f = v => Math.round(v * 10) / 10;
+  // 점 수천 개도 가볍게: 색마다 path 하나에 길이 0인 선(둥근 끝)으로 찍는다
+  const dots = (pts, color, size, op = .8) => pts.length ? `<path d="${pts.map(p => `M${f(p[0])} ${f(p[1])}h.01`).join('')}" stroke="${color}" stroke-width="${size}" stroke-linecap="round" fill="none" opacity="${op}"/>` : '';
+  const crosses = (pts, r) => pts.length ? `<path d="${pts.map(([x, y]) => `M${f(x - r)} ${f(y - r)}l${2 * r} ${2 * r}m0 ${-2 * r}l${-2 * r} ${2 * r}`).join('')}" stroke="var(--miss)" stroke-width="2.2" stroke-linecap="round" fill="none"/>` : '';
+  const line = (x1, y1, x2, y2, c) => `<line class="${c}" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}"/>`;
+  const text = (x, y, s, a = 'start', style = '') => `<text x="${f(x)}" y="${f(y)}" text-anchor="${a}" style="${style}">${s}</text>`;
+  const step = (span, n) => { const r = span / n, p = 10 ** Math.floor(Math.log10(r)); return [1, 2, 5, 10].map(k => k * p).find(k => k >= r); };
+  const timeStep = (ms, n) => [5, 10, 15, 30, 60, 120, 300, 600, 1200].map(s => s * 1000).find(s => ms / s <= n) || 1800000;
+  return { mount, dots, crosses, line, text, step, timeStep, f };
+})();
+
+// ============================================================
+// 6. 화면: 파일 받기, 버전 선택, 결과 표시
+// ============================================================
+(() => {
+  const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const NAME = { 0: '스탠다드', 3: '매니아' };
+  const COLOR = {
+    0: { 300: 'var(--j300)', 100: 'var(--j100)', 50: 'var(--j50)', 미스: 'var(--miss)' },
+    3: { MAX: 'var(--jmax)', 300: 'var(--j300)', 200: 'var(--m200)', 100: 'var(--m100)', 50: 'var(--m50)', 미스: 'var(--miss)' },
+  };
+  const state = { choice: 'auto', active: 0, maps: new Map(), panes: { 0: { msgs: [] }, 3: { msgs: [] } } };
+
+  const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const clockMs = ms => `${ms < 0 ? '-' : ''}${clock(Math.abs(ms))}.${String(Math.floor(Math.abs(ms) % 1000)).padStart(3, '0')}`;
+  const n0 = v => Number(v).toLocaleString('ko-KR');
+  const msText = Report.errText;
+  const ur = v => v === null ? '–' : v.toFixed(1);
+
+  // ---- 업로드 창 ----
+  $('#panes').innerHTML = [0, 3].map(m => `<section class="pane" id="pane${m}" data-m="${m}" aria-label="${NAME[m]} 업로드">
+    <header><h2>${NAME[m]}</h2><button class="show" hidden>결과 보기</button></header>
+    <div class="drop"><p>리플레이 <b>.osr</b>와 곡 파일 <b>.osz</b>를 여기에 놓으세요</p><button class="pri pick">파일 선택</button><input type="file" multiple hidden aria-label="${NAME[m]} 파일 선택"><p class="sub">.osu와 .olz도 돼요. 한 번에 여러 개를 골라도 괜찮아요.</p></div>
+    <dl class="files" hidden></dl><div class="msgs"></div></section>`).join('');
+
+  for (const el of $$('.pane')) {
+    const mode = +el.dataset.m, input = $('input', el);
+    let depth = 0;
+    $('.pick', el).onclick = () => input.click();
+    input.onchange = () => { const files = [...input.files]; input.value = ''; take(files, mode); };
+    $('.show', el).onclick = () => { activate(mode); $('#out').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    el.addEventListener('dragenter', e => { e.preventDefault(); depth++; el.classList.add('over'); });
+    el.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; el.classList.remove('over'); } });
+    el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); depth = 0; el.classList.remove('over'); take([...e.dataTransfer.files], mode); });
+  }
+  // 창 밖에 떨어뜨려도 브라우저가 파일을 열어 버리지 않게
+  for (const t of ['dragover', 'drop']) window.addEventListener(t, e => e.preventDefault());
+
+  async function take(files, mode) {
+    if (!files.length) return;
+    const from = state.panes[mode], msgs = [], songs = [];
+    let replay = null, target = mode;
+    from.msgs = [{ type: '', text: '파일을 읽는 중이에요…' }]; paintPanes();
+    await new Promise(r => setTimeout(r, 20)); // 안내가 먼저 보이도록
+    for (const file of files) {
+      try {
+        let u8;
+        try { u8 = new Uint8Array(await file.arrayBuffer()); } catch { throw new Parse.UserError('파일을 읽을 수 없어요. 기기에 내려받은 뒤 다시 올려 주세요.'); }
+        const kind = Parse.kindOf(u8);
+        if (!u8.length) throw new Parse.UserError('빈 파일이에요.');
+        if (kind === 'osr') {
+          const o = Parse.osr(u8);
+          if (o.mode === 1 || o.mode === 2) throw new Parse.UserError(`${Parse.MODE_NAME[o.mode]} 리플레이는 지원하지 않아요. 스탠다드와 매니아만 분석할 수 있어요.`);
+          if (replay) msgs.push({ type: 'warn', text: '리플레이가 여러 개라서 마지막 것만 분석해요.' });
+          replay = { o, name: file.name }; target = o.mode;
+        } else if (kind === 'osz') {
+          const z = Parse.osz(u8);
+          for (const m of z.maps) state.maps.set(m.md5, m);
+          songs.push({ name: file.name, count: z.maps.length });
+          if (z.broken) msgs.push({ type: 'warn', text: `${file.name}: 압축 파일의 뒷부분이 잘려 있어요. 읽을 수 있는 .osu ${z.maps.length}개만 살려서 써요.` });
+        } else if (kind === 'osu') {
+          const map = Parse.osu(new TextDecoder().decode(u8)), hash = md5(u8);
+          state.maps.set(hash, { name: file.name, md5: hash, data: u8, map });
+          songs.push({ name: file.name, count: 1 });
+        } else throw new Parse.UserError('.osr, .osz, .osu 파일이 아니거나 내용이 손상됐어요.');
+      } catch (e) {
+        if (!(e instanceof Parse.UserError)) console.warn(e);
+        msgs.push({ type: 'err', text: `${file.name}: ${e instanceof Parse.UserError ? e.message : '파일을 읽는 중 문제가 생겼어요. 파일이 손상됐을 수 있어요.'}` });
+      }
+    }
+    from.msgs = [];
+    const other = mode === 0 ? 3 : 0;
+    // 곡만 올렸는데 반대쪽 창의 리플레이와 맞으면 그쪽에 넣는다
+    if (!replay && songs.length) {
+      const hit = p => p.o && state.maps.has(p.o.mapMd5);
+      if (!hit(from) && hit(state.panes[other]) && !from.o) target = other;
+    }
+    const pane = state.panes[target];
+    if (replay) {
+      Object.assign(pane, replay);
+      if (target !== mode) msgs.unshift({ type: 'warn', text: `${NAME[target]} 리플레이라서 ${NAME[target]} 창으로 옮겼어요.` });
+    }
+    if (songs.length) pane.songs = songs;
+    pane.msgs = msgs;
+    activate(target);
+    if (replay && matchMedia('(max-width:819px)').matches && pane.o) $('#out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function mapOf(o) {
+    const e = o && state.maps.get(o.mapMd5);
+    if (!e) return null;
+    return e.map || (e.map = Parse.osu(new TextDecoder().decode(e.data)));
+  }
+
+  function paintPanes() {
+    for (const el of $$('.pane')) {
+      const m = +el.dataset.m, p = state.panes[m], on = m === state.active, dl = $('.files', el);
+      el.classList.toggle('on', on);
+      $('.show', el).hidden = on || !p.o;
+      const found = p.o && state.maps.get(p.o.mapMd5);
+      const rows = [];
+      if (p.o) rows.push(['리플레이', esc(p.name)]);
+      if (p.songs) rows.push(['곡 파일', esc(p.songs.map(s => s.name).join(', '))]);
+      if (found) rows.push(['난이도', `${esc(found.name.replace(/\.osu$/i, ''))} <span class="sub">(자동 선택)</span>`]);
+      dl.hidden = !rows.length; dl.innerHTML = rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('');
+      const list = [...p.msgs];
+      if (p.o && p.songs && !found) list.push({ type: 'warn', text: '곡 파일 안에 이 리플레이와 일치하는 난이도가 없어요. 다른 곡이거나, 맵이 업데이트됐거나, lazer의 "For compatibility (.osz)"로 내보내면서 내용이 바뀐 경우예요. osu! 웹사이트에서 받은 원본 .osz나 lazer에서 내보낸 .olz를 올려 주세요.' });
+      if (!p.o && p.songs) list.push({ type: '', text: '곡 파일을 받았어요. 이제 리플레이(.osr)를 올려 주세요.' });
+      $('.msgs', el).innerHTML = list.map(x => `<p class="msg ${x.type}">${esc(x.text)}</p>`).join('');
+    }
+    for (const t of $$('#tabs button')) t.setAttribute('aria-selected', +t.dataset.m === state.active);
+  }
+  function activate(m) { state.active = m; paintPanes(); render(); }
+
+  $$('#tabs button').forEach(b => b.onclick = () => activate(+b.dataset.m));
+  $$('#ver button').forEach(b => b.onclick = () => { state.choice = b.dataset.v; $$('#ver button').forEach(x => x.setAttribute('aria-pressed', x === b)); render(); });
+
+  // ---- 결과 ----
+  function render() {
+    const { o } = state.panes[state.active], out = $('#out'), det = $('#detect');
+    out.innerHTML = '';
+    if (!o) { det.textContent = state.choice === 'auto' ? '리플레이를 올리면 버전을 자동으로 감지해요.' : `${state.choice} 규칙으로 분석할게요.`; return; }
+    const version = state.choice === 'auto' ? o.detected : state.choice, clash = version !== o.detected;
+    det.innerHTML = `감지 결과: <b>${o.detected}</b> (버전 값 ${o.version})`;
+    let map = null, res;
+    try { map = mapOf(o); res = analyzeReplay(o, map, version); } catch (e) {
+      if (!(e instanceof Parse.UserError)) console.warn(e);
+      res = analyzeReplay(o, null, version); map = null;
+      res.why = { type: 'data', text: e instanceof Parse.UserError ? e.message : '곡 파일을 분석하는 중 문제가 생겨서 기본 통계만 표시할게요.' };
+    }
+    const d = res.detail, r = res.report, st = res.stats, notes = [...res.notes];
+    if (clash) notes.unshift(`이 파일은 ${o.detected}로 감지됐는데 ${version} 규칙으로 계산하고 있어요. 게임 결과와 다를 수 있으니, 이유가 없다면 [자동]을 골라 주세요.`);
+    if (res.why?.text) notes.push(res.why.type === 'map' && state.panes[state.active].songs ? '올린 곡 파일이 이 리플레이와 맞지 않아서 기본 통계만 표시해요.' : res.why.text);
+    if (d && d.playedCount < d.noteCount) notes.push(`노트 ${n0(d.noteCount)}개 중 ${n0(d.playedCount)}개까지의 기록이에요. 그 뒤는 분석에서 뺐어요.`);
+    const checked = d && check(d, st, o, version);
+    if (checked?.bad) notes.push(checked.bad);
+
+    const line = d && r.total ? Report.headline(d, r, st.misses) : `정확도 ${pct(st.accuracy)}, ${st.misses ? `미스 ${n0(st.misses)}개` : '미스 없음'}`;
+    const modTags = res.mods.length ? res.mods.map(m => esc(m.acronym) + modSetting(m)).join('</span><span class="tag">') : '노모드';
+    out.innerHTML = `
+      <section class="hero"><p class="line">${line}</p>
+        ${map ? `<p class="song">${esc(map.artist)} - ${esc(map.title)} [${esc(map.version)}]</p>` : ''}
+        <p class="sub">${esc(o.player || '이름 없음')} · ${o.date ? esc(o.date.toLocaleString('ko-KR', { dateStyle: 'long', timeStyle: 'short' })) : '날짜 없음'}</p>
+        <div class="tags"><span class="tag">${NAME[o.mode]}</span><span class="tag">${version}</span><span class="tag">${modTags}</span></div></section>
+      ${notes.length ? `<div class="msgs">${notes.map(t => `<p class="msg warn">${esc(t)}</p>`).join('')}</div>` : ''}
+      ${tiles(o, st, d, r)}
+      ${d && r.total ? weakCard(d, r) : ''}
+      ${d && r.total ? `<section class="card"><h2>시간대별 오차와 미스</h2><p class="sub">위로 갈수록 늦게, 아래로 갈수록 일찍 친 노트예요. 흰 선은 구간 평균이에요.</p><div id="cTime"></div>${legend(o.mode, d, true)}<div id="cMiss"></div>${bucketTable(r)}</section>
+      <div class="two"><section class="card"><h2>오차 분포</h2><p class="sub">음수(왼쪽)는 빠름, 양수(오른쪽)는 늦음이에요.</p><div id="cHist"></div>${legend(o.mode, d, false)}<div id="tHist"></div></section>
+      ${o.mode === 0 ? `<section class="card"><h2>에임</h2><p class="sub">원 중심을 기준으로 클릭한 위치예요. 평균 ${r.aim.word}으로 ${r.aim.size.toFixed(1)}px 치우쳤어요.</p><div class="aim" id="cAim"></div>${legend(0, d, 'aim')}</section>` : laneCard(d, r)}</div>` : ''}
+      ${d && r.total && o.mode === 0 ? laneCard(d, r) : ''}
+      ${d ? missCard(d, st, checked) : ''}
+      <div class="two"><section class="card"><h2>판정 분포</h2>${judgeTable(o, st)}</section>
+      <section class="card"><h2>라이프</h2>${o.life.length > 1 ? '<div id="cLife"></div>' : '<p class="sub">이 파일에는 라이프 기록이 없어요. 웹사이트에서 받은 리플레이는 보통 비어 있어요.</p>'}</section></div>`;
+    if (d && r.total) { timeChart(d, r); missChart(d, r); histChart(d, r); if (o.mode === 0) aimChart(d, r); laneChart(d, r); }
+    if (d) missMore(d);
+    if (o.life.length > 1) lifeChart(o);
+  }
+
+  const pct = a => a === null ? '–' : `${(Math.floor(a * 10000 + 1e-7) / 100).toFixed(2)}%`;
+  function modSetting(m) {
+    const s = m.settings || {}, out = [], add = (k, f) => { if (s[k] !== undefined && s[k] !== null) out.push(f(s[k])); };
+    add('speed_change', v => `${v}배`); add('circle_size', v => `CS ${v}`); add('overall_difficulty', v => `OD ${v}`); add('approach_rate', v => `AR ${v}`); add('drain_rate', v => `HP ${v}`);
+    return out.length ? ` <span class="sub">${esc(out.join(', '))}</span>` : '';
+  }
+
+  function tiles(o, st, d, r) {
+    const t = [['정확도', pct(st.accuracy), st.source === 'header' && o.detected === 'lazer' ? '헤더 값 기준' : ''], ['미스', n0(st.misses), ''], ['최대 콤보', `${n0(o.maxCombo)}x`, ''], ['점수', n0(o.score), '']];
+    if (d && r.total) {
+      const slow = r.map, rated = d.rate !== 1;
+      t.splice(1, 0, ['평균 오차', msText(r.real.mean), rated ? `곡 시간 기준 ${msText(slow.mean)}` : `빠름 ${Math.round(r.early / r.total * 100)}% · 늦음 ${Math.round(r.late / r.total * 100)}%`],
+        ['UR', ur(r.real.ur), rated ? `곡 시간 기준 ${ur(slow.ur)}` : '낮을수록 고른 타이밍']);
+    }
+    if (st.slider) {
+      if (st.slider.tickTotal) t.push([`${st.slider.tickName} 놓침`, n0(st.slider.tickMiss), `전체 ${n0(st.slider.tickTotal)}개`]);
+      if (st.slider.endTotal) t.push(['슬라이더 끝 놓침', n0(st.slider.endMiss), `전체 ${n0(st.slider.endTotal)}개`]);
+    }
+    return `<section class="tiles" style="--n:${t.length > 6 ? Math.ceil(t.length / 2) : t.length}" aria-label="기본 통계">${t.map(([k, v, s]) => `<div class="tile"><small>${k}</small><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`).join('')}</section>
+      ${d && d.rate !== 1 ? `<p class="sub">배속 ${d.rate}배라서 오차와 UR은 배속으로 나눈 실제 시간이에요. 아래 그래프도 같아요. 게임 결과 화면의 평균 오차는 곡 시간, UR은 실제 시간 기준이에요.</p>` : ''}`;
+  }
+
+  // 분석한 미스와 게임에 기록된 미스 비교
+  function check(d, st, o, version) {
+    const mine = d.misses.length, rec = st.misses, gap = Math.abs(mine - rec), why = [];
+    if (d.mode === 3 && d.holds) why.push(version === 'lazer' ? '게임은 롱노트의 끝도 따로 세는데 여기서는 시작만 분석해요.' : 'stable은 롱노트의 시작과 끝을 합쳐 판정하는데 여기서는 시작만 분석해요.');
+    if (d.mode === 0 && d.rule.sliderHead && d.sliders) why.push('이 방식에서는 슬라이더 시작을 놓쳐도 나머지를 따라가면 미스가 아니에요.');
+    if (d.mode === 0 && d.spinners) why.push('스피너는 분석에서 빼요.');
+    const text = !mine && !rec ? '미스가 없어요. 게임 기록과도 같아요.' : gap === 0 ? `분석에서 찾은 미스 ${mine}개가 게임 기록과 같아요.` : `분석에서 찾은 미스는 ${mine}개, 게임 기록은 ${rec}개예요. ${why.join(' ')}`;
+    const bad = gap > Math.max(2, rec * .1) && !(why.length && mine >= rec && d.mode === 0) && !(d.mode === 3 && d.holds && rec >= mine)
+      ? `분석한 미스(${mine}개)와 기록된 미스(${rec}개)의 차이가 커요. 아래 상세 분석은 참고만 해 주세요.${why.length ? ' ' + why.join(' ') : ''}` : null;
+    return { text, bad };
+  }
+
+  function weakCard(d, r) {
+    const w = Report.weak(d, r, clock);
+    return `<section class="card"><h2>약한 부분</h2>${w.length ? `<ul class="weak">${w.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join('')}</ul>` : `<p class="sub">${r.total < 20 ? '친 노트가 적어서 약점을 판단하기 어려워요.' : '눈에 띄게 치우친 부분이 없어요.'}</p>`}</section>`;
+  }
+
+  function judgeTable(o, st) {
+    const c = COLOR[o.mode], total = st.total || 1;
+    return `<div class="bar" aria-hidden="true">${st.counts.filter(x => x[1]).map(([k, v]) => `<i style="flex:${v};background:${c[k]}"></i>`).join('')}</div>
+      <table><thead><tr><th>판정</th><th>개수</th><th>비율</th></tr></thead><tbody>${st.counts.map(([k, v]) => `<tr><td><span class="sw" style="background:${c[k]}"></span>${k}</td><td>${n0(v)}</td><td>${(v / total * 100).toFixed(1)}%</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  const grades = mode => Object.keys(COLOR[mode]).filter(k => k !== '미스').sort((a, b) => (b === 'MAX' ? 1e9 : +b) - (a === 'MAX' ? 1e9 : +a));
+  function legend(mode, d, miss) {
+    const used = grades(mode).filter(g => d.events.some(e => e.res === g)), hasMiss = miss === 'aim' ? d.misses.some(m => m.click) : miss && d.misses.length;
+    return `<div class="legend">${used.map(g => `<span><i class="sw" style="background:${COLOR[mode][g]}"></i>${g}</span>`).join('')}${hasMiss ? `<span><span class="x">✕</span>${miss === 'aim' ? '원을 벗어난 클릭(미스)' : '미스'}</span>` : ''}</div>`;
+  }
+
+  // ---- 그래프들 ----
+  const C = Chart;
+  function timeAxis(d, x, y, w) {
+    const st = C.timeStep(d.end - d.start, w < 500 ? 5 : 9);
+    let s = '';
+    for (let t = Math.ceil(d.start / st) * st; t <= d.end; t += st) s += C.text(x(t), y, clock(t), 'middle');
+    return s;
+  }
+  const L = 40, R = 8;
+  const kindName = { circle: '노트', slider: '슬라이더 시작', note: '노트', hold: '롱노트 시작' };
+  function timeChart(d, r) {
+    C.mount($('#cTime'), '시간대별 타이밍 오차', w => {
+      const h = w < 500 ? 240 : 300, top = 10, bot = h - (d.misses.length ? 48 : 26), rate = d.rate;
+      const max = Math.max(15, ...d.events.map(e => Math.abs(e.off / rate))) * 1.05;
+      const x = t => L + 6 + (t - d.start) / Math.max(1, d.end - d.start) * (w - L - R - 12), y = v => (top + bot) / 2 - v / max * (bot - top) / 2;
+      let s = '';
+      const st = C.step(max * 2, 6);
+      for (let v = -Math.floor(max / st) * st; v <= max; v += st) s += C.line(L, y(v), w - R, y(v), v === 0 ? 'z' : 'g') + C.text(L - 6, y(v) + 4, v > 0 ? `+${v}` : v, 'end');
+      s += timeAxis(d, x, h - 6, w);
+      const hits = d.events.map(e => ({ x: x(e.t), y: y(e.off / rate), html: `<b>${msText(e.off / rate)}</b> · ${e.res}<br>${clockMs(e.t)} ${kindName[e.kind]}` }));
+      for (const g of grades(d.mode)) s += C.dots(d.events.filter(e => e.res === g).map(e => [x(e.t), y(e.off / rate)]), COLOR[d.mode][g], w < 500 ? 4.5 : 5.5);
+      const pts = r.buckets.filter(b => b.n >= 3).map(b => [x((b.from + b.to) / 2), y(b.mean)]);
+      if (pts.length > 1) s += `<path class="m" d="M${pts.map(p => p.map(C.f).join(' ')).join('L')}"/>`;
+      const my = bot + 14;
+      s += C.crosses(d.misses.map(m => [x(m.t), my]), 4);
+      if (d.misses.length) s += C.text(L - 6, my + 4, '미스', 'end');
+      for (const m of d.misses) hits.push({ x: x(m.t), y: my, html: `<b>미스</b> · ${m.cause}<br>${clockMs(m.t)} ${esc(m.detail)}` });
+      return { h, svg: s, hits };
+    });
+  }
+  function missChart(d, r) {
+    if (!d.misses.length) return;
+    C.mount($('#cMiss'), '시간대별 미스 수', w => {
+      const h = 96, top = 22, bot = h - 22, max = Math.max(...r.buckets.map(b => b.misses)), x = t => L + 6 + (t - d.start) / Math.max(1, d.end - d.start) * (w - L - R - 12);
+      let s = C.text(0, 12, '구간별 미스 수') + C.line(L, bot, w - R, bot, 'z') + C.text(L - 6, bot + 4, 0, 'end') + C.text(L - 6, top + 4, max, 'end') + timeAxis(d, x, h - 4, w);
+      const hits = r.buckets.map(b => {
+        const a = x(b.from) + 1, z = x(b.to) - 1, y = bot - b.misses / max * (bot - top), q = Math.min(4, (z - a) / 2, bot - y);
+        if (b.misses) s += `<path d="M${C.f(a)} ${bot}V${C.f(y + q)}q0 ${-q} ${q} ${-q}H${C.f(z - q)}q${q} 0 ${q} ${q}V${bot}z" fill="var(--miss)"/>`;
+        return { x: (a + z) / 2, y, html: `<b>미스 ${b.misses}개</b><br>${clock(b.from)}~${clock(b.to)}` };
+      });
+      return { h, svg: s, hits, axis: 'x', cross: [top, bot] };
+    });
+  }
+  const table = (head, rows) => `<div class="scroll"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const bucketTable = r => `<details><summary>구간별 수치를 표로 보기</summary>${table(['구간', '친 노트', '평균 오차', 'UR', '미스'], r.buckets.map(b => [`${clock(b.from)}~${clock(b.to)}`, b.n, b.n ? msText(b.mean) : '–', b.n > 1 ? ur(b.ur) : '–', b.misses]))}</details>`;
+
+  function histChart(d, r) {
+    const rate = d.rate, offs = d.events.map(e => ({ v: e.off / rate, res: e.res })), max = Math.max(15, ...offs.map(o => Math.abs(o.v)));
+    const size = [2, 4, 5, 10, 20].find(s => max * 2 / s <= 60) || 20, half = Math.ceil(max / size + .5), bins = Array.from({ length: half * 2 + 1 }, (_, i) => ({ c: (i - half) * size, n: 0, by: {} }));
+    for (const o of offs) { const b = bins[Math.round(o.v / size) + half]; b.n++; b.by[o.res] = (b.by[o.res] || 0) + 1; }
+    const span = b => `${b.c - size / 2}~${b.c + size / 2}ms`;
+    C.mount($('#cHist'), '타이밍 오차 히스토그램', w => {
+      const h = 250, top = 34, bot = h - 24, lim = (half + .5) * size, x = v => L + (v + lim) / (2 * lim) * (w - L - R), peak = Math.max(...bins.map(b => b.n)), y = n => bot - n / peak * (bot - top);
+      let s = '';
+      const ys = Math.max(1, C.step(peak, 4));
+      for (let v = 0; v <= peak; v += ys) s += C.line(L, y(v), w - R, y(v), v ? 'g' : 'z') + C.text(L - 6, y(v) + 4, v, 'end');
+      const xs = C.step(lim * 2, w < 420 ? 5 : 8);
+      for (let v = -Math.floor(lim / xs) * xs; v <= lim; v += xs) s += C.text(x(v), h - 6, v > 0 ? `+${v}` : v, 'middle');
+      s += C.line(x(0), top, x(0), bot, 'z');
+      const order = grades(d.mode);
+      for (const b of bins) {
+        let base = 0;
+        const a = x(b.c - size / 2) + 1, bw = Math.max(1, x(b.c + size / 2) - x(b.c - size / 2) - 2);
+        for (const g of order) if (b.by[g]) { s += `<rect x="${C.f(a)}" y="${C.f(y(base + b.by[g]))}" width="${C.f(bw)}" height="${C.f(y(base) - y(base + b.by[g]))}" rx="1.5" fill="${COLOR[d.mode][g]}"/>`; base += b.by[g]; }
+      }
+      const m = r.real.mean, mx = x(m), side = mx > w * .6 ? 'end' : mx < w * .4 ? 'start' : 'middle';
+      s += `<line class="m" x1="${C.f(mx)}" x2="${C.f(mx)}" y1="${top - 8}" y2="${bot}"/>` + C.text(mx, 16, `평균 ${msText(m)}`, side, 'fill:var(--ink);font-weight:700;font-size:13px');
+      return { h, svg: s, hits: bins.map(b => ({ x: x(b.c), y: y(b.n), html: `<b>${b.n}개</b><br>${span(b)}` })), axis: 'x', cross: [top, bot] };
+    });
+    $('#tHist').innerHTML = `<details><summary>표로 보기</summary>${table(['오차', '개수'], bins.filter(b => b.n).map(b => [span(b), b.n]))}</details>`;
+  }
+
+  function aimChart(d, r) {
+    const out = d.misses.filter(m => m.click).map(m => ({ ...m.click, cause: m.cause })), rad = d.radius;
+    C.mount($('#cAim'), '원 중심 기준 클릭 위치', w => {
+      const h = w, c = w / 2, lim = rad * (out.length ? 1.6 : 1.08), k = (w / 2 - 6) / lim, clip = v => Math.max(-lim, Math.min(lim, v)) * k + c;
+      let s = `<circle cx="${c}" cy="${c}" r="${C.f(rad * k)}" fill="#22242a" stroke="#8a8f9a" stroke-width="2"/><circle cx="${c}" cy="${c}" r="${C.f(rad * k / 2)}" fill="none" class="g" style="stroke:#3a3d46"/>` + C.line(c - rad * k, c, c + rad * k, c, 'g') + C.line(c, c - rad * k, c, c + rad * k, 'g');
+      for (const g of grades(0)) s += C.dots(d.events.filter(e => e.res === g).map(e => [clip(e.dx), clip(e.dy)]), COLOR[0][g], 6, .75);
+      s += C.crosses(out.map(m => [clip(m.dx), clip(m.dy)]), 4);
+      const ax = c + r.aim.dx * k, ay = c + r.aim.dy * k;
+      s += `<path d="M${C.f(ax - 9)} ${C.f(ay)}h18M${C.f(ax)} ${C.f(ay - 9)}v18" stroke="#000" stroke-width="6" stroke-linecap="round"/><path d="M${C.f(ax - 9)} ${C.f(ay)}h18M${C.f(ax)} ${C.f(ay - 9)}v18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>`;
+      const at = (m, head) => ({ x: clip(m.dx), y: clip(m.dy), html: `${head}<br>중심에서 ${Math.hypot(m.dx, m.dy).toFixed(1)}px · ${clockMs(m.t)}` });
+      return { h, svg: s, hits: [...d.events.map(e => at(e, `<b>${e.res}</b> · ${msText(e.off / d.rate)}`)), ...out.map(m => at(m, `<b>미스</b> · ${m.cause}`))] };
+    });
+    $('#cAim').insertAdjacentHTML('afterend', `<p class="sub" style="text-align:center;margin-top:8px">흰 십자 = 평균 위치 · 원 반지름 ${rad.toFixed(1)}px · 중심까지 평균 ${r.aim.avg.toFixed(1)}px</p>`);
+  }
+
+  function laneCard(d, r) {
+    const rows = r.lanes.map(l => [esc(l.name), l.n, `${(l.share * 100).toFixed(1)}%`, l.n ? msText(l.mean) : '–', l.n > 1 ? ur(l.ur) : '–', ...(d.hasMissKey ? [l.misses] : [])]);
+    return `<section class="card"><h2>${d.mode === 0 ? '두 키 비교' : '키별 비교'}</h2><p class="sub">점은 평균, 막대는 흔들리는 폭(±표준편차)이에요. 짧을수록 고르게 쳐요.</p><div id="cLane"></div>${table(['키', '친 노트', '비율', '평균 오차', 'UR', ...(d.hasMissKey ? ['미스'] : [])], rows)}</section>`;
+  }
+  function laneChart(d, r) {
+    const used = r.lanes.filter(l => l.n);
+    C.mount($('#cLane'), '키별 평균 오차와 흔들림', w => {
+      const rowH = 34, h = r.lanes.length * rowH + 28, left = d.mode === 0 ? 76 : 56, lim = Math.max(10, ...used.map(l => Math.abs(l.mean) + l.sd)) * 1.1, x = v => left + (v + lim) / (2 * lim) * (w - left - R - 4), bot = h - 24;
+      let s = '';
+      const st = C.step(lim * 2, w < 420 ? 4 : 7);
+      for (let v = -Math.floor(lim / st) * st; v <= lim; v += st) s += C.line(x(v), 0, x(v), bot, v ? 'g' : 'z') + C.text(x(v), h - 6, v > 0 ? `+${v}` : v, 'middle');
+      const hits = [];
+      r.lanes.forEach((l, i) => {
+        const y = i * rowH + rowH / 2;
+        s += C.text(0, y + 4, esc(l.name.replace(/ \(.*/, '')), 'start', 'fill:var(--ink);font-size:13px');
+        if (!l.n) return;
+        s += `<line x1="${C.f(x(l.mean - l.sd))}" x2="${C.f(x(l.mean + l.sd))}" y1="${y}" y2="${y}" stroke="#6b7180" stroke-width="6" stroke-linecap="round"/><circle cx="${C.f(x(l.mean))}" cy="${y}" r="6" fill="#fff" stroke="var(--card)" stroke-width="2"/>`;
+        hits.push({ x: x(l.mean), y, html: `<b>${esc(l.name)}</b><br>평균 ${msText(l.mean)} · UR ${ur(l.ur)}` });
+      });
+      return { h, svg: s, hits };
+    });
+  }
+
+  function missCard(d, st, checked) {
+    const causes = ['에임', '타이밍', '안 누름'].map(c => [c, d.misses.filter(m => m.cause === c).length]).filter(c => c[1]);
+    return `<section class="card"><h2>미스 목록</h2><p class="sub">${esc(checked.text)}${causes.length ? ` 추정 원인: ${causes.map(c => `${c[0]} ${c[1]}개`).join(', ')}.` : ''}</p>${d.misses.length && d.mode === 0 ? '<p class="sub">에임은 커서가 원을 벗어난 것, 타이밍은 제시간에 커서가 원 안에 있었는데 빨리·늦게 누른 것, 안 누름은 그 노트를 노린 누름이 없는 것이에요.</p>' : ''}${d.misses.length ? `<div id="missList"></div>` : ''}</section>`;
+  }
+  function missMore(d) {
+    const el = $('#missList');
+    if (!el) return;
+    let shown = 20;
+    const paint = () => {
+      const col = d.mode === 3;
+      el.innerHTML = `<div class="scroll" style="margin-top:8px"><table><thead><tr><th>곡 시간</th>${col ? '<th class="l">키</th>' : ''}<th class="l">원인</th><th class="l">설명</th></tr></thead><tbody>${d.misses.slice(0, shown).map(m => `<tr><td>${clockMs(m.t)}</td>${col ? `<td class="l">${m.key + 1}번</td>` : ''}<td class="l" style="white-space:nowrap">${m.cause}</td><td class="l">${esc(m.detail)}${m.kind === 'slider' || m.kind === 'hold' ? ` <span class="sub">(${kindName[m.kind]})</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${d.misses.length > shown ? `<button class="more">나머지 ${d.misses.length - shown}개 더 보기</button>` : ''}`;
+      const b = $('.more', el);
+      if (b) b.onclick = () => { shown = Infinity; paint(); };
+    };
+    paint();
+  }
+
+  function lifeChart(o) {
+    const life = o.life, a = life[0].t, z = life[life.length - 1].t;
+    C.mount($('#cLife'), '라이프 그래프', w => {
+      const h = 180, top = 10, bot = h - 24, x = t => L + (t - a) / Math.max(1, z - a) * (w - L - R), y = v => bot - v * (bot - top);
+      let s = '';
+      for (const v of [0, .5, 1]) s += C.line(L, y(v), w - R, y(v), v ? 'g' : 'z') + C.text(L - 6, y(v) + 4, `${v * 100}%`, 'end');
+      s += timeAxis({ start: a, end: z }, x, h - 6, w);
+      s += `<path d="M${life.map(p => `${C.f(x(p.t))} ${C.f(y(p.v))}`).join('L')}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>`;
+      return { h, svg: s, hits: life.map(p => ({ x: x(p.t), y: y(p.v), html: `<b>${Math.round(p.v * 100)}%</b><br>${clock(p.t)}` })), axis: 'x' };
+    });
+  }
+
+  paintPanes();
+})();
+</script>
+</body>
+</html>
