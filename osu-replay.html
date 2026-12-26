@@ -38,6 +38,14 @@ p{margin:0}
 .drop{border:1.5px dashed #555a66;border-radius:12px;padding:18px 14px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
 .pane.over .drop{border-color:var(--acc);background:#ff7ab014}
 .pri{background:var(--acc);color:var(--accInk);font-weight:700}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #6d727d;background:var(--card2);color:var(--ink);text-decoration:none}
+#need{border-color:var(--acc)}
+a{color:var(--acc)}
+.btn.pri{border-color:transparent;background:var(--acc);color:var(--accInk)}
+#lack ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+#lack li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 10px}
+.acts>*{flex:0 1 auto}
 .files{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0}
 .files dt{color:var(--sub)}
 .files dd{margin:0}
@@ -68,6 +76,12 @@ th:first-child,td:first-child,.l{text-align:left!important}
 th:first-child,td:first-child{padding-left:0}
 .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:0}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+#pattern .scroll{margin-top:12px}
+#pattern tbody{border-bottom:1px solid #26282e}
+#pattern tbody:last-child{border-bottom:0}
+#pattern td{border-bottom:0;padding-block:8px 0}
+#pattern td.sub{padding-block:0 8px}
+#pattern th[colspan]{padding-top:18px;color:var(--ink);font-weight:700}
 #offset,#offAns,#offList{display:grid;gap:10px}
 #offList:empty{display:none}
 .now{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -114,6 +128,8 @@ footer{margin-top:28px;color:var(--sub);font-size:13px}
  .top .seg{width:100%}
  .top .seg button{flex:1;padding:0 8px}
  .card{padding:16px 14px}
+ .acts>*{flex:1 1 auto}
+ #pattern thead th:first-child{width:99%}
  th,td{padding-inline:5px}
  .tile{flex-basis:calc(50% - 1px)}
 }
@@ -776,7 +792,7 @@ const Std = (() => {
     });
     const limit = f32(preempt * f32(map.stackLeniency));
     if (map.format >= 6) stack(notes, limit); else stackOld(notes, limit);
-    for (const n of notes) { const off = n.stack * scale * -6.4; n.x += off; n.y += off; }
+    for (const n of notes) { const off = n.stack * scale * -6.4; n.x += off; n.y += off; n.ex += off; n.ey += off; }
     return notes;
   }
 
@@ -931,7 +947,7 @@ const Std = (() => {
     }
     return all.filter(n => n.res === 'miss').map(n => {
       const { press, at, ...e } = explain(n);
-      return { t: n.t, kind: n.kind, ...e, click: press ? { t: at.t, dx: press.x - at.x, dy: press.y - at.y } : null };
+      return { t: n.t, kind: n.kind, pat: n.pat, pos: n.pos, ...e, click: press ? { t: at.t, dx: press.x - at.x, dy: press.y - at.y } : null };
     });
   }
 
@@ -941,9 +957,9 @@ const Std = (() => {
     const lastTime = o.frames[o.frames.length - 1].t;
     const all = judge(notes, presses, win, rule, lastTime, frameLag);
     const played = all.filter(n => n.res), hits = played.filter(n => n.res !== 'miss');
-    const intent = aimAt(all, presses, diff.rate), slipRuns = Intent.markSlips(all, intent.noteOf);
+    const intent = aimAt(all, presses, diff.rate), slipRuns = Intent.markSlips(all, intent.noteOf), { bpm } = Pattern.tag(notes, diff.rate);
     // 예전 방식 슬라이더 시작은 성공/실패만 있으므로 성공을 300과 같은 급으로 본다
-    const events = hits.map(n => ({ t: n.t, off: n.off, res: rule.sliderHead && n.kind === 'slider' ? '300' : n.res, key: n.press.side, dx: n.press.x - n.x, dy: n.press.y - n.y, kind: n.kind, slip: n.slip }));
+    const events = hits.map(n => ({ t: n.t, off: n.off, res: rule.sliderHead && n.kind === 'slider' ? '300' : n.res, key: n.press.side, dx: n.press.x - n.x, dy: n.press.y - n.y, kind: n.kind, slip: n.slip, pat: n.pat, pos: n.pos }));
     const name = side => {
       const label = side === 'L' ? '왼쪽 키' : '오른쪽 키';
       if (o.detected !== 'stable') return label;
@@ -951,7 +967,7 @@ const Std = (() => {
       return dev.size === 1 ? `${label} (${[...dev][0]}${n})` : label;
     };
     return {
-      mode: 0, diff, win, rate: diff.rate, rule, radius: notes[0].r, events, misses: causes(all, o.frames, win, diff.rate, intent.pressOf), slipRuns,
+      mode: 0, diff, win, rate: diff.rate, rule, radius: notes[0].r, events, misses: causes(all, o.frames, win, diff.rate, intent.pressOf), slipRuns, bpm,
       lanes: ['L', 'R'].map(id => ({ id, name: name(id) })), hasMissKey: false,
       noteCount: all.length, playedCount: played.length, spinners: notes.filter(n => n.kind === 'spinner').length, sliders: notes.filter(n => n.kind === 'slider').length,
       start: notes[0].t, end: Math.min(lastTime, notes[notes.length - 1].t), _targets: all, _presses: presses, _intent: intent,
@@ -959,6 +975,41 @@ const Std = (() => {
   }
 
   return { analyze, buildNotes, sliderEnd, causes };
+})();
+
+// ============================================================
+// 3-1-1. 스탠다드 패턴: 연타 / 점프 / 여유 있는 노트
+//    osu! 위키의 정의를 숫자로 옮겼다. Stream: 가까이 붙어서 빠르게 이어지는 노트, Jump: 멀리 떨어져서 커서를 빠르게 옮겨야 하는 노트
+// ============================================================
+const Pattern = (() => {
+  const FAST = 125;     // 연타: 노트 사이의 실제 시간(ms). 120 BPM의 1/4박
+  const WIDE = 2;       // 원 지름의 2배 이상 떨어지면 빨라도 연타가 아니라 점프
+  const JUMP = 2 / 150; // 점프: 0.15초에 원 지름의 2배보다 빨리 움직여야 하는 노트
+
+  // 앞 노트 a의 끝에서 n까지: 거리(원 지름의 배수)와 움직일 수 있는 시간
+  const far = (a, n) => Math.hypot(n.x - a.ex, n.y - a.ey) / (2 * n.r);
+  // 슬라이더는 절반이 지나고, 끝나기 36ms 전부터는 놓아도 된다 (lazer SliderEventGenerator.TAIL_LENIENCY)
+  const time = (a, n, rate) => Math.max(1, (n.t - Math.max((a.t + a.end) / 2, a.end - 36)) / rate);
+
+  // 노트마다 pat(패턴)과 pos(연타 안에서 몇 번째)를 적고, 연타의 대표 빠르기를 돌려준다
+  function tag(notes, rate) {
+    const gaps = [], after = notes.map((n, i) => { // 앞 노트에서 연타로 이어지는지
+      const a = notes[i - 1];
+      if (!a || a.kind === 'spinner' || n.kind === 'spinner') return false;
+      const gap = (n.t - a.t) / rate, link = gap <= FAST && far(a, n) < WIDE;
+      if (link) gaps.push(gap);
+      return link;
+    });
+    notes.forEach((n, i) => {
+      const a = notes[i - 1];
+      n.pos = after[i] ? a.pos + 1 : 1;
+      if (n.kind === 'spinner') n.pat = null;
+      else if (after[i] || after[i + 1]) n.pat = 'stream'; // 연타의 첫 노트도 연타다
+      else n.pat = a && a.kind !== 'spinner' && far(a, n) / time(a, n, rate) > JUMP ? 'jump' : 'calm';
+    });
+    return { bpm: gaps.length ? 15000 / Report.median(gaps) : null };
+  }
+  return { tag };
 })();
 
 // ============================================================
@@ -1039,17 +1090,57 @@ const Report = (() => {
   const ZONES = ['초반부', '중반부', '후반부'];
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   function spread(offs) {
-    if (!offs.length) return { n: 0, mean: null, sd: null, ur: null };
-    const m = mean(offs), sd = Math.sqrt(mean(offs.map(v => (v - m) ** 2)));
-    return { n: offs.length, mean: m, sd, ur: sd * 10 };
+    if (!offs.length) return { n: 0, mean: null, sd: null, ur: null, urError: null };
+    const n = offs.length, m = mean(offs), sd = Math.sqrt(mean(offs.map(v => (v - m) ** 2)));
+    // urError: ln(UR)의 표준오차. 크게 빗나간 노트가 많을수록(첨도) UR도 우연히 더 달라진다
+    return { n, mean: m, sd, ur: sd * 10, urError: sd ? Math.sqrt(Math.max(0, mean(offs.map(v => (v - m) ** 4)) / sd ** 4 - 1) / (4 * n)) : 0 };
+  }
+  function median(values) {
+    const a = values.slice().sort((x, y) => x - y), c = a.length >> 1;
+    return !a.length ? null : a.length % 2 ? a[c] : (a[c - 1] + a[c]) / 2;
+  }
+  // 중앙값과 그 표준오차. 크게 빗나간 노트에 덜 흔들리도록 흩어진 폭은 MAD(중앙값에서 떨어진 거리의 중앙값)로 잰다
+  function middle(a) {
+    const mid = median(a);
+    return { mid, midError: a.length ? 1.2533 * 1.4826 * median(a.map(v => Math.abs(v - mid))) / Math.sqrt(a.length) : null };
   }
   const dirWord = ms => ms > 0 ? '늦음' : '빠름';
   const round = v => Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v);
   const errText = ms => Math.abs(ms) < 0.05 ? '0ms' : `${Math.abs(round(ms))}ms ${dirWord(ms)}`;
+  // 뒤에 붙는 조사: "0ms예요" / "7ms 늦음이에요", "0ms로" / "7ms 늦음으로"
+  const isErr = ms => `${errText(ms)}${/s$/.test(errText(ms)) ? '예요' : '이에요'}`, toErr = ms => `${errText(ms)}${/s$/.test(errText(ms)) ? '로' : '으로'}`;
+  const to = n => `${n}${/[036]$/.test(n) ? '으로' : '로'}`; // 숫자를 읽는 소리에 맞춘 조사: 120으로, 127로
   // 화면 좌표(아래가 +)의 치우침을 말로
   function aimWord(dx, dy) {
     const a = (Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360;
     return ['오른쪽', '오른쪽 위', '위쪽', '왼쪽 위', '왼쪽', '왼쪽 아래', '아래쪽', '오른쪽 아래'][Math.round(a / 45) % 8];
+  }
+
+  // ---- 패턴별 통계 (스탠다드) ----
+  const SURE = 2.33; // 패턴끼리 비교할 때, 우연이라면 100번에 한 번 나올 만큼 큰 차이만 말한다 (표준오차의 2.33배)
+  const PATTERNS = [['stream', '연타'], ['jump', '점프'], ['calm', '여유 있는 노트']], CAUSES = ['에임', '타이밍', '안 누름'];
+  function count(d, f) {
+    const offs = d.events.filter(f).map(e => e.off / d.rate), miss = d.misses.filter(f), notes = offs.length + miss.length;
+    return { notes, misses: miss.length, missRate: notes ? miss.length / notes : 0, ...middle(offs), ...spread(offs), causes: Object.fromEntries(CAUSES.map(c => [c, miss.filter(m => m.cause === c).length])) };
+  }
+  function patterns(d) {
+    if (d.mode !== 0) return null;
+    const groups = PATTERNS.map(([id, name]) => ({ id, name, ...count(d, e => e.pat === id) })).filter(g => g.notes);
+    const part = (from, to) => ({ from, to, ...count(d, e => e.pat === 'stream' && e.pos >= from && (to === null || e.pos <= to)) });
+    const head = part(1, 4), tails = [part(5, null), part(9, null)], cuts = [];
+    // 연타가 이어질수록 어떻게 되는지. 노트가 10개보다 적은 칸은 앞 칸에 합친다
+    for (const [from, to] of [[1, 4], [5, 8], [9, 16], [17, null]]) {
+      if (cuts.length && part(from, to).notes < 10) cuts[cuts.length - 1][1] = to; else cuts.push([from, to]);
+    }
+    return { groups, rest: count(d, e => e.pat !== 'stream'), head, tails, bpm: d.bpm, runs: tails[0].notes >= 20 && cuts.length > 1 ? cuts.map(c => part(...c)) : null };
+  }
+
+  // 연타만 유난히 늦거나 빨라서 전체 치우침을 끌고 갔으면 { 전체, 연타, 나머지 }의 중앙값, 아니면 null
+  function skew(d) {
+    const offs = f => d.events.filter(f).map(e => e.off / d.rate), stream = offs(e => e.pat === 'stream'), rest = offs(e => e.pat && e.pat !== 'stream');
+    if (stream.length < 20 || rest.length < 50) return null;
+    const all = median(offs(() => true)), { mid, midError } = middle(rest);
+    return Math.abs(all - mid) >= Math.max(3, SURE * midError) ? { all, stream: median(stream), rest: mid } : null;
   }
 
   function build(d) {
@@ -1080,7 +1171,7 @@ const Report = (() => {
     }));
     const slips = d.events.filter(e => e.slip);
     const slip = { runs: d.slipRuns, notes: slips.length, low: slips.filter(e => e.res === '50').length, allLow: d.events.filter(e => e.res === '50').length, rest: spread(d.events.filter(e => !e.slip).map(e => e.off / rate)) };
-    return { map, real, buckets, lanes, early, late, exact: offs.length - early - late, aim, zones, slip, total: d.events.length };
+    return { map, real, buckets, lanes, early, late, exact: offs.length - early - late, aim, zones, slip, patterns: patterns(d), skew: skew(d), total: d.events.length };
   }
 
   const top = (zones, key) => zones.reduce((a, b) => b[key] > a[key] ? b : a);
@@ -1115,12 +1206,44 @@ const Report = (() => {
   // 두 평균의 차이가 4ms 이상이고, 우연히 생길 만한 크기(표준오차의 k배)보다 큰지
   const differ = (a, b, k) => Math.abs(a.mean - b.mean) >= Math.max(4, k * Math.sqrt(a.sd ** 2 / a.n + b.sd ** 2 / b.n));
 
+  // 두 중앙값의 차이가 4ms 이상이고 우연한 크기가 아닌지
+  const apart = (a, b) => a.n >= 20 && b.n >= 20 && Math.abs(a.mid - b.mid) >= Math.max(4, SURE * Math.hypot(a.midError, b.midError));
+  // a의 UR이 b보다 20% 넘게 높고 우연한 크기가 아닌지
+  const shakier = (a, b) => a.n >= 20 && b.n >= 20 && a.ur > b.ur * 1.2 && Math.log(a.ur / b.ur) > SURE * Math.hypot(a.urError, b.urError);
+  // a의 미스율이 b보다 높고 우연한 크기가 아닌지
+  function riskier(a, b) {
+    const p = (a.misses + b.misses) / (a.notes + b.notes), error = Math.sqrt(p * (1 - p) * (1 / a.notes + 1 / b.notes));
+    return a.misses >= 5 && b.notes >= 30 && a.missRate - b.missRate > SURE * error;
+  }
+  const percent = v => `${Math.round(v * 1000) / 10}%`;
+
+  // told: 연타의 타이밍을 '타이밍 쏠림'에서 이미 말했는지
+  function weakPattern(p, told) {
+    const stream = p.groups.find(g => g.id === 'stream'), out = [];
+    const easy = p.groups.filter(g => g.notes >= 30).sort((a, b) => a.missRate - b.missRate)[0];
+    const hard = easy ? p.groups.filter(g => riskier(g, easy)).sort((a, b) => b.missRate - a.missRate) : [];
+    if (hard.length) out.push(`${hard.map(g => `${g.name}에서 ${percent(g.missRate)}`).join(', ')}를 놓쳤어요. ${easy.name}는 ${percent(easy.missRate)}예요.`);
+    if (stream) {
+      const off = !told && apart(stream, p.rest);
+      if (off) out.push(`연타는 ${errText(stream.mid)}, 나머지 노트는 ${isErr(p.rest.mid)}.`);
+      if (shakier(stream, p.rest)) out.push(off ? `UR도 ${to(Math.round(stream.ur))} 나머지(${Math.round(p.rest.ur)})보다 흔들려요.` : `연타의 UR이 ${to(Math.round(stream.ur))}, 나머지 노트(${Math.round(p.rest.ur)})보다 흔들려요.`);
+    }
+    return out.join(' ');
+  }
+  // 연타가 길어지면 밀리는지. 앞 4개와 비교해서 뚜렷하게 다른 것 중 가장 뒤쪽(9번째부터, 아니면 5번째부터)을 말한다
+  function longStream({ head, tails }) {
+    const moved = tails.filter(t => apart(t, head)).pop(), risky = tails.filter(t => riskier(t, head)).pop(), rate = t => percent(t.missRate);
+    if (moved) return `연타의 ${moved.from}번째 노트부터는 ${toErr(moved.mid)}, 앞 4개(${errText(head.mid)})보다 ${moved.mid > head.mid ? '늦어져요' : '빨라져요'}.${riskier(moved, head) ? ` 미스율도 ${rate(head)}에서 ${rate(moved)}로 높아져요.` : ''}`;
+    return risky ? `연타의 ${risky.from}번째 노트부터는 미스율이 ${rate(risky)}로, 앞 4개(${rate(head)})보다 높아요.` : '';
+  }
+
   // 약점 목록 (표본이 적으면 말하지 않는다)
   function weak(d, r, time) {
     const out = [], real = r.real;
     if (real.n >= 20) {
       const share = Math.round((real.mean > 0 ? r.late : r.early) / r.total * 100);
-      if (Math.abs(real.mean) >= 5) out.push(['타이밍 쏠림', `전체적으로 ${errText(real.mean)}. 노트의 ${share}%를 ${real.mean > 0 ? '늦게' : '일찍'} 쳤어요. 매번 비슷하게 쏠린다면 '오디오 오프셋 추천'을 참고해 보세요.`]);
+      if (Math.abs(real.mean) >= 5) out.push(['타이밍 쏠림', `전체적으로 ${errText(real.mean)}. 노트의 ${share}%를 ${real.mean > 0 ? '늦게' : '일찍'} 쳤어요. ${r.skew && Math.abs(r.skew.rest) < 3 ? `하지만 ${r.skew.stream > r.skew.rest ? '늦은' : '빠른'} 건 연타예요 (${errText(r.skew.stream)}). 연타를 빼면 거의 정확해서 (${errText(r.skew.rest)}) 오프셋 문제로 보이지 않아요.` : `${r.skew ? `연타를 빼면 ${isErr(r.skew.rest)}. ` : ''}매번 비슷하게 쏠린다면 '오디오 오프셋 추천'을 참고해 보세요.`}`]);
+      if (r.patterns) for (const [name, text] of [['약한 패턴', weakPattern(r.patterns, r.skew && Math.abs(real.mean) >= 5 && Math.abs(r.skew.rest) < 3)], ['긴 연타', longStream(r.patterns)]]) if (text) out.push([name, text]);
       const worst = r.buckets.filter(b => b.n >= 8).sort((a, b) => b.ur - a.ur)[0];
       if (worst && worst.ur > real.ur * 1.2) out.push(['가장 흔들린 구간', `${time(worst.from)}~${time(worst.to)}: UR ${Math.round(worst.ur)} (전체 ${Math.round(real.ur)}), 평균 ${errText(worst.mean)}.${worst.slips >= 3 ? ` 이 중 ${worst.slips}개는 한 칸씩 밀린 노트예요.` : ''}`]);
       const [a, , c] = r.zones;
@@ -1140,7 +1263,7 @@ const Report = (() => {
     const used = r.lanes.filter(l => l.n >= 15);
     if (used.length >= 2) {
       const bad = used.reduce((x, y) => y.ur > x.ur ? y : x), good = used.reduce((x, y) => y.ur < x.ur ? y : x);
-      if (bad.ur > good.ur * 1.2) out.push(['불안정한 키', `${bad.name}의 UR이 ${Math.round(bad.ur)}로, ${good.name}(${Math.round(good.ur)})보다 흔들려요.`]);
+      if (bad.ur > good.ur * 1.2) out.push(['불안정한 키', `${bad.name}의 UR이 ${to(Math.round(bad.ur))}, ${good.name}(${Math.round(good.ur)})보다 흔들려요.`]);
       const slow = used.reduce((x, y) => y.mean > x.mean ? y : x), fast = used.reduce((x, y) => y.mean < x.mean ? y : x);
       if (differ(slow, fast, used.length > 2 ? 3.5 : 2.5)) out.push(['키마다 다른 타이밍', `${slow.name} ${errText(slow.mean)}, ${fast.name} ${errText(fast.mean)}.`]);
     }
@@ -1154,7 +1277,7 @@ const Report = (() => {
     }
     return out;
   }
-  return { build, headline, weak, errText, spread };
+  return { build, headline, weak, errText, isErr, percent, spread, median, skew };
 })();
 
 // 리플레이 + 곡 → 분석 가능 여부와 결과 (화면과 무관)
@@ -1163,7 +1286,7 @@ function analyzeReplay(o, map, version) {
   const bad = mods.filter(m => !Rules.SUPPORTED.has(m.acronym)).map(m => m.acronym);
   if (bad.length) res.why = { type: 'mod', text: `${bad.join(', ')} 모드는 노트나 판정이 달라져서 상세 분석을 지원하지 않아요. 기본 통계만 표시할게요.` };
   else if (!o.frames.length) res.why = { type: 'data', text: '' }; // 이유는 파싱할 때 이미 안내함
-  else if (!map) res.why = { type: 'map', text: '이 창에 곡 파일(.osz 또는 .osu)을 올리면 타이밍, 에임, 미스 원인, 오디오 오프셋까지 분석해요.' };
+  else if (!map) res.why = { type: 'map', text: '' }; // 화면에서 곡 파일을 고르는 카드로 안내한다
   else if (o.mode === 3 && map.mode !== 3) res.why = { type: 'convert', text: '스탠다드 맵을 변환한 매니아 플레이는 상세 분석을 지원하지 않아요. 기본 통계만 표시할게요.' };
   else {
     res.detail = (o.mode === 3 ? Mania : Std).analyze(o, map, mods, version);
@@ -1175,6 +1298,7 @@ function analyzeReplay(o, map, version) {
 // ============================================================
 // 5. 오디오 오프셋 추천
 //    계산: lazer의 SessionAverageHitErrorTracker처럼 플레이마다 오차의 중앙값을 구해 평균 내고, 그만큼 반대로 옮긴다
+//    게임과 다른 점: 연타만 유난히 늦거나 빠른 플레이는 연타를 빼고 잰다. 손이 밀린 것이라 오프셋을 옮기면 나머지 노트가 어긋난다
 //    지금 쓰는 오프셋을 알면 바꿀 값(그때 오프셋 − 중앙값의 평균)까지, 모르면 지금보다 얼마나 옮길지만 알려 준다
 //    부호: lazer의 오디오 오프셋과 stable의 Universal offset은 낮추면 노트가 늦게 나온다. stable의 Local offset만 반대 (osu! 위키 Offset)
 // ============================================================
@@ -1182,16 +1306,12 @@ const Offset = (() => {
   const MIN_HITS = 50, ENOUGH_SONGS = 3, SMALL = 3, HIGH_UR = 150; // lazer의 곡별 추천은 UR 150쯤부터 값을 절반 아래로 줄인다
   const LIMIT = 500; // lazer에서 넣을 수 있는 범위 (1ms 단위)
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
-  function median(values) {
-    const a = values.slice().sort((x, y) => x - y), c = a.length >> 1;
-    return a.length % 2 ? a[c] : (a[c - 1] + a[c]) / 2;
-  }
 
   // 플레이 한 판의 치우침. 오프셋은 배속과 상관없이 실제 시간으로 적용되므로(OffsetCorrectionClock) 배속으로 나눈다
   function measure(d) {
     if (d.events.length < MIN_HITS) return null;
-    const offs = d.events.map(e => e.off / d.rate);
-    return { median: median(offs), ur: Report.spread(offs).ur, rate: d.rate };
+    const offs = d.events.map(e => e.off / d.rate), skew = Report.skew(d);
+    return { median: skew ? skew.rest : Report.median(offs), ur: Report.spread(offs).ur, rate: d.rate, skew };
   }
 
   // 입력 칸의 글자를 오프셋으로. 게임에서 넣을 수 없는 값이면 null
@@ -1211,7 +1331,7 @@ const Offset = (() => {
     // 플레이끼리의 차이에 비해 평균이 작으면(표준오차의 2배 미만) 오프셋 탓이라고 볼 수 없다
     const error = k > 1 ? Math.sqrt(m.reduce((s, v) => s + (v - avg) ** 2, 0) / (k - 1) / k) : 0;
     const mixed = m.some(v => Math.abs(v) >= SMALL) && Math.abs(avg) < 2 * error;
-    return { change, now, target: now === null ? null : now + change, moved: now !== null && plays.some(p => (p.at ?? now) !== now), avg, songs, plays: k, min: Math.min(...m), max: Math.max(...m), rated: plays.some(p => p.rate && p.rate !== 1), act: !mixed && change !== 0, state: mixed ? 'mixed' : !change ? 'keep' : songs < ENOUGH_SONGS ? 'few' : 'sure' };
+    return { change, now, target: now === null ? null : now + change, moved: now !== null && plays.some(p => (p.at ?? now) !== now), avg, songs, plays: k, min: Math.min(...m), max: Math.max(...m), rated: plays.some(p => p.rate && p.rate !== 1), skewed: plays.filter(p => p.skew).length, act: !mixed && change !== 0, state: mixed ? 'mixed' : !change ? 'keep' : songs < ENOUGH_SONGS ? 'few' : 'sure' };
   }
 
   const WHERE = { lazer: '설정 → 오디오 → 오디오 오프셋 (Audio offset)', stable: 'Options → Audio → Universal offset' };
@@ -1223,15 +1343,17 @@ const Offset = (() => {
   function describe(version, s, cur) {
     if (!s) return { value: null, level: '', lead: `친 노트가 ${MIN_HITS}개보다 적어서 오프셋은 계산하지 않았어요.`, note: '', rows: [] };
     const n = Math.abs(s.change), late = s.change < 0, rows = [], note = [];
+    const own = s.plays === 1 && cur ? cur.skew : null, slow = own && own.stream > own.rest; // 이 한 판이 연타만 유난히 늦거나(slow) 빠른 경우
     let value, lead;
     if (s.state === 'mixed') {
       value = '아직 바꾸지 마세요';
       lead = `${s.now === null ? `플레이마다 차이가 커요 (${Report.errText(s.min)} ~ ${Report.errText(s.max)}).` : `플레이마다 맞는 값이 달라요 (${tenth(s.now - s.max)} ~ ${tenth(s.now - s.min)}).`} 오프셋은 모든 곡에 똑같이 적용돼서, 지금 바꾸면 더 어긋나는 곡이 생겨요.`;
-      note.push(`다른 곡의 리플레이와 곡 파일을 더 올리면 정확해져요. 지금까지 ${s.plays}판의 평균은 ${s.now === null ? `${Report.errText(s.avg)}이에요` : `${tenth(s.now - s.avg)}예요`}.`);
+      note.push(`다른 곡의 리플레이와 곡 파일을 더 올리면 정확해져요. 지금까지 ${s.plays}판의 평균은 ${s.now === null ? Report.isErr(s.avg) : `${tenth(s.now - s.avg)}예요`}.`);
       if (s.now !== null) note.push('그사이에 오프셋을 바꿨다면 그 때문일 수 있으니, 아래 표에 칠 때 쓰던 값을 적어 주세요.');
     } else if (s.state === 'keep') {
       value = '지금 그대로 두세요';
-      lead = `치우침이 거의 없어요 (${Report.errText(s.avg)}).${s.now === null ? '' : ` 지금 쓰는 ${plain(s.now)}가 잘 맞아요.`}`;
+      const fits = s.now === null ? '' : ` 지금 쓰는 ${plain(s.now)}가 잘 맞아요.`;
+      lead = own ? `연타에서만 ${slow ? '늦었어요' : '빨랐어요'} (${Report.errText(own.stream)}). 연타를 빼면 치우침이 거의 없어요 (${Report.errText(s.avg)}).${fits || ' 오프셋 문제로 보이지 않아요.'}` : `치우침이 거의 없어요 (${Report.errText(s.avg)}).${fits}`;
       note.push(s.songs < ENOUGH_SONGS ? `아직 ${s.songs}곡 기준이에요. 다른 곡도 올려 보면 더 확실해요.` : `서로 다른 ${s.songs}곡 기준이에요.`);
     } else {
       const side = s.moved ? '' : `${late ? '늦게' : '빨리'} 치는 편이에요. `, move = late ? '낮추' : '높이';
@@ -1245,20 +1367,56 @@ const Offset = (() => {
       } else note.push(`서로 다른 ${s.songs}곡에서 비슷하게 나왔어요. 바꾼 뒤에는 새로 친 리플레이로 다시 확인해 보세요.`);
       if (n < SMALL) note.push('차이가 작아서 그대로 둬도 괜찮아요.');
     }
+    if (own && s.state !== 'keep') note.push(`연타에서 특히 ${slow ? '늦어서' : '빨라서'} (${Report.errText(own.stream)}), 연타를 뺀 노트로 계산했어요.`);
+    if (s.skewed && s.plays > 1) note.push(`${s.plays}판 중 ${s.skewed}판은 연타만 유난히 치우쳐서 연타를 뺀 노트로 계산했어요.`);
     if (!cur) note.push(`지금 보는 플레이는 친 노트가 ${MIN_HITS}개보다 적어서 계산에서 뺐어요.`);
 
     if (s.act || s.now === null) rows.push(['설정 위치', WHERE[version]]);
     const off = cur ? s.now === null ? cur.median : s.now - fit(cur, s.now) : 0, local = Math.sign(off) * Math.round(Math.abs(off));
-    if (local && (s.state === 'few' || s.state === 'mixed')) {
+    if (local && (s.state === 'few' || s.state === 'mixed') && !(version === 'lazer' && cur.skew)) { // 게임의 곡별 보정은 연타까지 센다
       rows.push(['이 곡만', version === 'lazer' ? '이 곡을 친 직후에 다시 시작하면, 로딩 화면의 [마지막 플레이로 보정] (Calibrate using last play)으로 맞출 수 있어요.'
         : `곡이 시작될 때 + 키나 − 키로 Local offset을 지금보다 ${signed(local)}만큼 바꾸세요. Universal offset과 부호가 반대예요.`]);
     }
-    rows.push(['계산 방법', `${s.plays === 1 && cur ? `평균 대신 중앙값(${Report.errText(cur.median)})을 써요.` : '플레이마다 오차의 중앙값을 구해 평균 냈어요.'} 크게 빗나간 노트에 덜 흔들리고, lazer가 게임 안에서 추천하는 방식과 같아요.${s.rated ? ' 배속 플레이는 실제 시간으로 바꿔 계산해서 lazer의 추천과 숫자가 다를 수 있어요.' : ''}`]);
+    rows.push(['계산 방법', `${s.plays === 1 && cur ? `평균 대신 ${own ? '연타를 뺀 ' : ''}중앙값(${Report.errText(cur.median)})을 써요.` : '플레이마다 오차의 중앙값을 구해 평균 냈어요.'} ${!s.skewed ? '크게 빗나간 노트에 덜 흔들리고, lazer가 게임 안에서 추천하는 방식과 같아요.' : `크게 빗나간 노트에 덜 흔들려요.${version === 'lazer' ? ` 게임은 연타도 함께 세서 ${own && s.now !== null ? `${tenth((cur.at ?? s.now) - own.all)}를 추천할 수 있어요.` : '추천하는 값이 다를 수 있어요.'}` : ''}`}${s.rated ? ' 배속 플레이는 실제 시간으로 바꿔 계산해서 lazer의 추천과 숫자가 다를 수 있어요.' : ''}`]);
     const other = version === 'lazer' ? 'stable' : 'lazer';
     rows.push([`${other}${other === 'lazer' ? '는' : '은'}`, `설정이 따로예요. ${other}에서 친 리플레이를 올리면 ${other}용 값을 따로 계산해요.`]);
     return { value, level: s.state === 'few' || s.state === 'mixed' ? 'warn' : '', lead, note: note.join(' '), rows };
   }
   return { measure, parse, fit, suggest, describe, text: tenth, LIMIT };
+})();
+
+// ============================================================
+// 5-1. 곡 파일 찾기: 리플레이에는 곡 번호가 없어서, 파일 이름이나 점수 번호로 osu! 웹사이트 주소를 만든다
+//    사이트가 다른 웹페이지의 읽기를 허용하지 않아서(CORS) 자동으로는 못 가져오고, 사용자가 누르는 링크로만 받을 수 있다
+// ============================================================
+const Find = (() => {
+  const SITE = 'https://osu.ppy.sh';
+  const number = v => /^[1-9]\d*$/.test(String(v ?? '')) ? String(v) : null;
+
+  // 게임에서 저장한 리플레이의 파일 이름에서 곡 파일 이름(song)과 검색어(words)를 꺼낸다
+  //   lazer : "플레이어 playing 아티스트 - 제목 (매퍼) [난이도] (2026-12-07_21-03)"
+  //           가운데가 곡 파일 이름과 똑같다. 둘 다 같은 GetValidFilename으로 만든다 (LegacyScoreExporter, BeatmapManager)
+  //   stable: "플레이어 - 아티스트 - 제목 [난이도] (2026-12-07) Osu". 매퍼가 없어서 검색만 할 수 있다 (osu! 위키 Replay)
+  function exported(name, player) {
+    const after = word => player && name.startsWith(player + word) ? name.slice(player.length + word.length) : null;
+    const lazer = /^(.+ - .+ \([^()]+\) \[.*\]) \(\d{4}-\d\d-\d\d_\d\d-\d\d\)/.exec(after(' playing ') ?? name.replace(/^.+? playing /, ''));
+    const stable = !lazer && /^(.+ - .+ \[.*\]) \(\d{4}-\d\d-\d\d\) /.exec(after(' - ') ?? '');
+    const full = (lazer || stable || ['', ''])[1];
+    // 검색 기호로 읽힐 수 있는 글자는 뺀다
+    return { song: lazer ? full : null, words: full.replace(/ \[.*\]$/, '').replace(lazer ? / \([^()]*\)$/ : /$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim() };
+  }
+
+  // file: 그 난이도의 .osu만 로그인 없이 바로 받는 주소, page: 곡이나 점수 페이지. 실마리가 없으면 null
+  function links(o, name) {
+    const id = (/solo-replay-[a-z]+_([1-9]\d*)_\d+/.exec(name) || [])[1]; // 웹사이트에서 받은 리플레이 (osu-web ScoresController::download)
+    if (id) return { file: `${SITE}/osu/${id}`, page: { kind: 'map', url: `${SITE}/beatmaps/${id}` } };
+    const { song, words } = exported(name.normalize('NFC'), o.player), lazer = number(o.info?.online_id), stable = number(o.onlineId);
+    const page = lazer ? { kind: 'score', url: `${SITE}/scores/${lazer}` }
+      : stable ? { kind: 'score', url: `${SITE}/scores/${o.mode === 3 ? 'mania' : 'osu'}/${stable}` }
+      : words ? { kind: 'search', url: `${SITE}/beatmapsets?q=${encodeURIComponent(words)}` } : null;
+    return { file: song && `${SITE}/web/maps/${encodeURIComponent(`${song}.osu`)}`, page };
+  }
+  return { links };
 })();
 </script>
 <script data-part="ui">
@@ -1332,6 +1490,7 @@ const Chart = (() => {
   const n0 = v => Number(v).toLocaleString('ko-KR');
   const msText = Report.errText;
   const ur = v => v === null ? '–' : v.toFixed(1);
+  const tight = t => t.replaceAll(' ', '\u00a0'); // 날짜나 숫자 중간에서 줄이 바뀌지 않게
 
   // ---- 업로드 창 ----
   $('#panes').innerHTML = [0, 3].map(m => `<section class="pane" id="pane${m}" data-m="${m}" aria-label="${NAME[m]} 업로드">
@@ -1372,12 +1531,12 @@ const Chart = (() => {
         } else if (kind === 'osz') {
           const z = Parse.osz(u8);
           for (const m of z.maps) state.maps.set(m.md5, m);
-          songs.push({ name: file.name, count: z.maps.length });
+          songs.push({ name: file.name, md5s: z.maps.map(m => m.md5) });
           if (z.broken) msgs.push({ type: 'warn', text: `${file.name}: 압축 파일의 뒷부분이 잘려 있어요. 읽을 수 있는 .osu ${z.maps.length}개만 살려서 써요.` });
         } else if (kind === 'osu') {
           const map = Parse.osu(new TextDecoder().decode(u8)), hash = md5(u8);
           state.maps.set(hash, { name: file.name, md5: hash, data: u8, map });
-          songs.push({ name: file.name, count: 1 });
+          songs.push({ name: file.name, md5s: [hash] });
         } else throw new Parse.UserError('.osr, .osz, .osu 파일이 아니거나 내용이 손상됐어요.');
       } catch (e) {
         if (!(e instanceof Parse.UserError)) console.warn(e);
@@ -1450,7 +1609,7 @@ const Chart = (() => {
       if (found) rows.push(['난이도', `${esc(found.name.replace(/\.osu$/i, ''))} <span class="sub">(자동 선택)</span>`]);
       dl.hidden = !rows.length; dl.innerHTML = rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('');
       const list = [...p.msgs];
-      if (p.o && p.songs && !found) list.push({ type: 'warn', text: '곡 파일 안에 이 리플레이와 일치하는 난이도가 없어요. 다른 곡이거나, 맵이 업데이트됐거나, lazer의 "For compatibility (.osz)"로 내보내면서 내용이 바뀐 경우예요. osu! 웹사이트에서 받은 원본 .osz나 lazer에서 내보낸 .olz를 올려 주세요.' });
+      if (p.o && !found && wrongSong(p)) list.push({ type: 'warn', text: '곡 파일 안에 이 리플레이와 일치하는 난이도가 없어요. 다른 곡이거나, 맵이 업데이트됐거나, lazer의 "For compatibility (.osz)"로 내보내면서 내용이 바뀐 경우예요. osu! 웹사이트에서 받은 원본 .osz나 lazer에서 내보낸 .olz를 올려 주세요.' });
       if (!p.o && p.songs) list.push({ type: '', text: '곡 파일을 받았어요. 이제 리플레이(.osr)를 올려 주세요.' });
       $('.msgs', el).innerHTML = list.map(x => `<p class="msg ${x.type}">${esc(x.text)}</p>`).join('');
     }
@@ -1477,7 +1636,7 @@ const Chart = (() => {
     }
     const d = res.detail, r = res.report, st = res.stats, notes = [...res.notes];
     if (clash) notes.unshift(`이 파일은 ${o.detected}로 감지됐는데 ${version} 규칙으로 계산하고 있어요. 게임 결과와 다를 수 있으니, 이유가 없다면 [자동]을 골라 주세요.`);
-    if (res.why?.text) notes.push(res.why.type === 'map' && state.panes[state.active].songs ? '올린 곡 파일이 이 리플레이와 맞지 않아서 기본 통계만 표시해요.' : res.why.text);
+    if (res.why?.text) notes.push(res.why.text);
     if (d && d.playedCount < d.noteCount) notes.push(`노트 ${n0(d.noteCount)}개 중 ${n0(d.playedCount)}개까지의 기록이에요. 그 뒤는 분석에서 뺐어요.`);
     const checked = d && check(d, st, o, version);
     if (checked?.bad) notes.push(checked.bad);
@@ -1490,9 +1649,10 @@ const Chart = (() => {
         ${map ? `<p class="song">${esc(map.artist)} - ${esc(map.title)} [${esc(map.version)}]</p>` : ''}
         <p class="sub">${esc(o.player || '이름 없음')} · ${o.date ? esc(o.date.toLocaleString('ko-KR', { dateStyle: 'long', timeStyle: 'short' })) : '날짜 없음'}</p>
         <div class="tags"><span class="tag">${NAME[o.mode]}</span><span class="tag">${version}</span><span class="tag">${modTags}</span></div></section>
+      ${res.why?.type === 'map' ? needCard(o, name, wrongSong(state.panes[state.active])) : ''}
       ${notes.length ? `<div class="msgs">${notes.map(t => `<p class="msg warn">${esc(t)}</p>`).join('')}</div>` : ''}
       ${tiles(o, st, d, r)}
-      ${cur ? weakCard(d, r) + offsetCard(version) : ''}
+      ${cur ? weakCard(d, r) + patternCard(r) + offsetCard(version) : ''}${lackCard(o, version)}
       ${d && r.total ? `<section class="card"><h2>시간대별 오차와 미스</h2><p class="sub">위로 갈수록 늦게, 아래로 갈수록 일찍 친 노트예요. 흰 선은 구간 평균이에요.</p><div id="cTime"></div>${legend(o.mode, d, true)}<div id="cMiss"></div>${bucketTable(r)}</section>
       <div class="two"><section class="card"><h2>오차 분포</h2><p class="sub">음수(왼쪽)는 빠름, 양수(오른쪽)는 늦음이에요.</p><div id="cHist"></div>${legend(o.mode, d, false)}<div id="tHist"></div></section>
       ${o.mode === 0 ? `<section class="card"><h2>에임</h2><p class="sub">원 중심을 기준으로 클릭한 위치예요. 평균 ${r.aim.word}으로 ${r.aim.size.toFixed(1)}px 치우쳤어요.</p><div class="aim" id="cAim"></div>${legend(0, d, 'aim')}</section>` : laneCard(d, r)}</div>` : ''}
@@ -1500,6 +1660,8 @@ const Chart = (() => {
       ${d ? missCard(d, st, checked) : ''}
       <div class="two"><section class="card"><h2>판정 분포</h2>${judgeTable(o, st)}</section>
       <section class="card"><h2>라이프</h2>${o.life.length > 1 ? '<div id="cLife"></div>' : '<p class="sub">이 파일에는 라이프 기록이 없어요. 웹사이트에서 받은 리플레이는 보통 비어 있어요.</p>'}</section></div>`;
+    const pick = $('#need button');
+    if (pick) pick.onclick = () => $(`#pane${state.active} input`).click();
     if (d && r.total) { timeChart(d, r); missChart(d, r); histChart(d, r); if (o.mode === 0) aimChart(d, r); laneChart(d, r); }
     if (d) missMore(d);
     if (o.life.length > 1) lifeChart(o);
@@ -1545,6 +1707,49 @@ const Chart = (() => {
     return `<section class="card"><h2>약한 부분</h2>${w.length ? `<ul class="weak">${w.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join('')}</ul>` : `<p class="sub">${r.total < 20 ? '친 노트가 적어서 약점을 판단하기 어려워요.' : '눈에 띄게 치우친 부분이 없어요.'}</p>`}</section>`;
   }
 
+  // ---- 곡 파일이 없거나 맞지 않을 때 ----
+  const link = (url, text, css) => `<a${css ? ` class="${css}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`; // 새 탭으로 열어야 올린 리플레이가 사라지지 않는다
+  const PAGE = { // 페이지 종류: [버튼, 버튼 설명, 바로 받기가 안 될 때의 설명]
+    map: ['osu!에서 이 곡 열기', '곡 페이지에서 로그인하고 [다운로드]로 받은 .osz 파일을 올리면 돼요.', u => `${link(u, '곡 페이지')}에서 로그인하고 받은 .osz를 올리세요.`],
+    score: ['osu!에서 이 플레이 열기', '점수 페이지에서 곡 제목을 누르면 곡 페이지가 나와요. 로그인하고 [다운로드]로 받은 .osz 파일을 올리면 돼요.', u => `${link(u, '점수 페이지')}에서 곡 제목을 누르고, 로그인하고 받은 .osz를 올리세요.`],
+    search: ['osu!에서 곡 검색하기', '검색 결과에서 같은 곡과 매퍼를 찾아, 로그인하고 [다운로드]로 받은 .osz 파일을 올리면 돼요.', u => `${link(u, '곡 검색')}으로 찾아서, 로그인하고 받은 .osz를 올리세요.`],
+  };
+  // 이 창에 올린 곡이 어느 리플레이와도 맞지 않는지 (다른 리플레이의 곡이면 틀린 것이 아니다)
+  function wrongSong(p) {
+    const wanted = new Set([...state.plays.values()].map(x => x.o.mapMd5));
+    return !!p.songs && !p.songs.some(s => s.md5s.some(h => wanted.has(h)));
+  }
+  function needCard(o, name, wrong) {
+    const { file, page } = Find.links(o, name), [label, how, instead] = page ? PAGE[page.kind] : [];
+    const more = o.mode === 3 ? '타이밍, 키별 차이, 미스 원인, 오디오 오프셋' : '타이밍, 패턴, 에임, 미스 원인, 오디오 오프셋';
+    // 사이트에는 최신 맵만 있어서, 플레이한 뒤에 수정된 맵은 게임에서 꺼내야 한다
+    const edited = wrong ? ` 받은 파일도 ${tight('안 맞으면')} 플레이한 뒤에 맵이 수정된 거예요. 그때는 ${o.detected === 'stable' ? '게임의 Songs 폴더에 있는 .osu를' : 'lazer 에디터에서 내보낸 .olz를'} 올리세요.` : '';
+    return `<section class="card" id="need"><h2>${wrong ? '올린 곡 파일이 이 리플레이와 맞지 않아요' : '곡 파일이 필요해요'}</h2>
+      <p>${wrong ? '이 플레이를 한 곡의 파일이 있어야' : '리플레이에는 노트 정보가 없어요. 곡 파일이 있어야'} ${more}까지 분석할 수 있어요.</p>
+      <div class="acts">${file ? `${link(file, '1. 곡 파일 받기', 'btn pri')}<button class="btn">2. 곡 파일 올리기</button>` : `<button class="btn pri">곡 파일 선택</button>${page ? link(page.url, label, 'btn') : ''}`}</div>
+      ${file ? `<p class="sub">1번은 osu! 사이트에서 이 난이도 파일(.osu)만 바로 받아요. 로그인은 필요 없어요.${page ? ` ${tight('안 받아지면')} ${instead(page.url)}` : ''}${edited}</p>` : how ? `<p class="sub">${how}${edited}</p>` : ''}</section>`;
+  }
+  // 함께 올린 리플레이 중 곡 파일이 없어서 오프셋 추천에서 빠진 것
+  function lackCard(o, version) {
+    const plays = [...state.plays.values()].filter(p => p.o !== o && p.o.detected === version && !state.maps.has(p.o.mapMd5) && analyzeReplay(p.o, null, version).why?.type === 'map');
+    return !plays.length ? '' : `<section class="card" id="lack"><h2>곡 파일이 없는 다른 리플레이 ${plays.length}개</h2><p class="sub">곡 파일을 받아서 위의 업로드 창에 올리면 오디오 오프셋 추천에 함께 써요.</p>
+      <ul>${plays.map(p => { const { file, page } = Find.links(p.o, p.name); return `<li><span>${esc(p.name)}</span>${file ? link(file, '곡 파일 받기', 'btn') : page ? link(page.url, PAGE[page.kind][0], 'btn') : ''}</li>`; }).join('')}</ul></section>`;
+  }
+
+  // ---- 패턴별 분석 (스탠다드) ----
+  function patternCard(r) {
+    const p = r.patterns;
+    if (!p || p.groups.filter(g => g.notes >= 10).length < 2) return '';
+    const why = g => Object.entries(g.causes).filter(c => c[1]).map(c => tight(c.join(' '))).join(', ');
+    const row = (g, name, bpm) => `<tbody><tr><td class="l"><b>${name}</b></td><td>${Report.percent(g.missRate)}</td><td>${g.n ? msText(g.mid) : '–'}</td><td>${g.n > 1 ? ur(g.ur) : '–'}</td></tr>
+      <tr><td colspan="4" class="l sub">${[tight(`노트 ${n0(g.notes)}개`), bpm && tight(`약 ${Math.round(bpm)} BPM`), g.misses && `${tight(`미스 ${g.misses}개`)} (${why(g)})`].filter(Boolean).join(' · ')}</td></tr></tbody>`;
+    return `<section class="card" id="pattern"><h2>패턴별 분석</h2>
+      <p class="sub">연타는 0.125초 안에 가까이 이어지는 노트, 점프는 커서를 멀리 빠르게 옮겨야 하는 노트예요. 치우침은 오차의 중앙값이라 위의 평균 오차와 조금 달라요.</p>
+      <div class="scroll"><table><thead><tr><th>패턴</th><th>미스율</th><th>치우침</th><th>UR</th></tr></thead>
+      ${p.groups.map(g => row(g, g.name, g.id === 'stream' && p.bpm)).join('')}
+      ${p.runs ? `<tbody id="patRuns"><tr><th colspan="4">연타가 이어질수록</th></tr></tbody>${p.runs.map(g => row(g, g.to === null ? `${g.from}번째부터` : `${g.from}~${g.to}번째`)).join('')}` : ''}</table></div></section>`;
+  }
+
   // ---- 오디오 오프셋 추천 ----
   const offsetRange = `−${Offset.LIMIT}부터 ${Offset.LIMIT}까지의 정수만 넣을 수 있어요.`;
   const offsetInput = (attrs, value, hint) => `<input type="number" step="1" min="${-Offset.LIMIT}" max="${Offset.LIMIT}" ${attrs} value="${value ?? ''}" placeholder="${hint}">`;
@@ -1575,7 +1780,7 @@ const Chart = (() => {
         ${t.rows.length ? `<dl class="files">${t.rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}`;
       $$('[data-fit]', list).forEach((td, i) => { td.textContent = Offset.text(Offset.fit(all[i], now)); });
     }
-    const about = p => [p.id === cur.id && '지금 보는 플레이', p.mode !== cur.o.mode && NAME[p.mode], p.date?.toLocaleDateString('ko-KR', { dateStyle: 'medium' }), msText(p.median), `UR ${ur(p.ur)}`].filter(Boolean).map(t => /\d/.test(t) ? t.replaceAll(' ', '\u00a0') : t).join(' · '); // 날짜나 숫자 중간에서 줄이 바뀌지 않게
+    const about = p => [p.id === cur.id && '지금 보는 플레이', p.mode !== cur.o.mode && NAME[p.mode], p.date && tight(p.date.toLocaleDateString('ko-KR', { dateStyle: 'medium' })), tight(msText(p.median)) + (p.skew ? ' (연타 빼고)' : ''), tight(`UR ${ur(p.ur)}`)].filter(Boolean).join(' · ');
     function paint() {
       const all = offsetPlays(version, cur), now = state.now[version], known = now !== null, open = $('details', list)?.open ?? all.length <= 5;
       el.parentElement.hidden = !all.length;
